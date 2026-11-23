@@ -1,4 +1,4 @@
-use std::env;
+use std::env::{self, VarError};
 use std::ops::DerefMut;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -8,11 +8,11 @@ use tracing_subscriber::EnvFilter;
 use typst::syntax::package::PackageSpec;
 use typst_package_check::check::codes::{Code, process_diagnostics};
 use typst_package_check::check::{Exclude, TryExt, all_checks};
+use typst_package_check::github::AppState;
 use typst_package_check::github::api::pr::PullRequestEvent;
-use typst_package_check::github::api::{Installation, Repository};
-use typst_package_check::github::{AppState, run_github_check};
+use typst_package_check::github::api::{Installation, RepositoryId};
 use typst_package_check::workspace::{SystemPackages, Workspace};
-use typst_package_check::{cli, json};
+use typst_package_check::{cli, github, json};
 
 #[derive(clap::Parser)]
 struct Cli {
@@ -249,42 +249,54 @@ pub fn lints_help() {
 }
 
 pub async fn run_action() {
-    let state = AppState::read();
+    let state = AppState {
+        private_key: require_env_var("GITHUB_PRIVATE_KEY").replace('&', "\n"),
+        app_id: require_env_var("GITHUB_APP_IDENTIFIER"),
+        workspace: Workspace::new(
+            std::env::var("PACKAGES_DIR")
+                .unwrap_or_else(|_| require_env_var("GITHUB_WORKSPACE"))
+                .into(),
+            // Ignore system wide installed packages.
+            SystemPackages::empty(),
+        ),
+    };
+    let install = Installation {
+        id: require_env_var("GITHUB_INSTALLATION")
+            .parse()
+            .expect("GITHUB_INSTALLATION should be a valid installation ID"),
+    };
+    let repository = RepositoryId::new(require_env_var("GITHUB_REPOSITORY")).unwrap();
 
     let api_client = state
-        .as_github_api()
+        .github_api_client()
         .unwrap()
-        .auth_installation(&Installation {
-            id: std::env::var("GITHUB_INSTALLATION")
-                .expect("GITHUB_INSTALLATION should be set")
-                .parse()
-                .expect("GITHUB_INSTALLATION should be a valid installation ID"),
-        })
+        .auth_installation(&install, &repository)
         .await
         .unwrap();
 
-    let repository =
-        Repository::new(&std::env::var("GITHUB_REPOSITORY").unwrap_or("typst/packages".to_owned()))
-            .unwrap();
-
-    let event = tokio::fs::read_to_string(
+    let event = std::fs::read_to_string(
         std::env::var("GITHUB_EVENT_PATH").expect("This command should be run in GitHub Actions"),
     )
-    .await
     .error(Code::GithubActionsEventIo, "Failed to read event metadata")
     .unwrap();
     let event: PullRequestEvent = serde_json::from_str(&event)
         .error(Code::GithubActionsEventInvalid, "Invalid event JSON")
         .unwrap();
 
-    run_github_check(
+    github::run_action(
         &state.workspace,
-        event.pull_request.head.sha.clone(),
-        api_client,
-        repository,
-        None,
-        Some(event.pull_request),
+        &api_client,
+        &repository,
+        &event.pull_request,
     )
     .await
     .unwrap();
+}
+
+fn require_env_var(key: &str) -> String {
+    match std::env::var(key) {
+        Ok(var) => var,
+        Err(VarError::NotPresent) => panic!("environment variable `{key}` should be set"),
+        Err(VarError::NotUnicode(_)) => panic!("environment variable `{key}` isn't valid UTF-8"),
+    }
 }
