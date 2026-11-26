@@ -795,7 +795,7 @@ fn summary(
              allow them in the `typst.toml` manifest using the \
              `[tool.package-check.lints]` configuration.\n\
              See: {}\n",
-            Docs::PACKAGE_CHECK,
+            Docs::PACKAGE_CHECK_LINTS,
         )
         .ok();
 
