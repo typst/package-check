@@ -436,6 +436,8 @@ impl Docs {
     pub const FONTS_NOT_ALLOWED: &str = "https://github.com/typst/packages/blob/main/docs/resources.md#fonts-are-not-supported-in-packages";
     pub const SIZE: &str = "https://github.com/typst/packages/blob/main/docs/files.md#package-size";
     pub const PACKAGE_CHECK:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#package-check";
+    pub const PACKAGE_CHECK_LINTS:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#lints";
+    pub const PACKAGE_CHECK_TARGETS:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#targets";
 }
 
 impl Docs {
@@ -445,7 +447,13 @@ impl Docs {
             "template" => Docs::TEMPLATE,
             "tool" => {
                 if path.nth(1).and_then(TomlKey::str) == Some("package-check") {
-                    Docs::PACKAGE_CHECK
+                    if path.nth(2).and_then(TomlKey::str) == Some("targets") {
+                        Docs::PACKAGE_CHECK_TARGETS
+                    } else if path.nth(2).and_then(TomlKey::str) == Some("lints") {
+                        Docs::PACKAGE_CHECK_LINTS
+                    } else {
+                        Docs::PACKAGE_CHECK
+                    }
                 } else {
                     Docs::THIRD_PARTY_META
                 }

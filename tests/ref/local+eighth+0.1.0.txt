@@ -24,7 +24,7 @@ warning[lint/selector/file/unexpected]: unexpected key
 14 │ "size/large" = { allow.flies = ["examples/*"] }
    │                        ^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 warning[manifest/tool/package-check/lints/unknown]: Unknown lint code `wat?`
    ┌─ typst.toml:10:0
@@ -32,7 +32,7 @@ warning[manifest/tool/package-check/lints/unknown]: Unknown lint code `wat?`
 10 │ "wat?" = { allow = true }
    │ ^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 error[lint/selector/text/regex]: regex parse error:
     (GitHub|License
@@ -43,7 +43,7 @@ error: unclosed group
 17 │ "readme/image/inadequate-alt" = { allow.matches = ["Repo", "(GitHub|License", "License"] }
    │                                                            ^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 error[lint/selector/text/type]: `tool.package-check.lints."readme/link/repo/default-branch".allow.matches[0]` should be a string
    ┌─ typst.toml:16:55
@@ -51,7 +51,7 @@ error[lint/selector/text/type]: `tool.package-check.lints."readme/link/repo/defa
 16 │ "readme/link/repo/default-branch" = { allow.matches = [true] }
    │                                                        ^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 error[lint/selector/file/invalid]: Missing required field `tool.package-check.lints."size/large".allow.files`
    ┌─ typst.toml:14:17
@@ -59,7 +59,7 @@ error[lint/selector/file/invalid]: Missing required field `tool.package-check.li
 14 │ "size/large" = { allow.flies = ["examples/*"] }
    │                  ^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 error[lint/selector/project/invalid]: a project level selector must be `"allow"`
    ┌─ typst.toml:12:42
@@ -67,7 +67,7 @@ error[lint/selector/project/invalid]: a project level selector must be `"allow"`
 12 │ "manifest/package/name/typst" = { allow = false }
    │                                           ^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 error[lint/overridable]: `files/fonts` cannot be overriden
    ┌─ typst.toml:11:0
@@ -75,7 +75,7 @@ error[lint/overridable]: `files/fonts` cannot be overriden
 11 │ "files/fonts" = { allow = true }
    │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-check
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 
 5 errors, 4[+1 allowed] warnings, and 0 notes
 

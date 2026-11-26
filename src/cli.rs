@@ -95,7 +95,7 @@ pub fn write_output(
         w.reset()?;
         w.write_all(b": Some diagnostics are overridable. See: ")?;
         w.set_color(ColorSpec::new().set_underline(true))?;
-        writeln!(w, "{}", Docs::PACKAGE_CHECK)?;
+        writeln!(w, "{}", Docs::PACKAGE_CHECK_LINTS)?;
         w.reset()?;
     }
 
@@ -195,7 +195,7 @@ pub fn write_lints(mut w: impl WriteColor) -> std::io::Result<()> {
     writeln!(w, "These are all overridable lints.")?;
     w.write_all(b"See: ")?;
     w.set_color(ColorSpec::new().set_underline(true))?;
-    writeln!(w, "{}", Docs::PACKAGE_CHECK)?;
+    writeln!(w, "{}", Docs::PACKAGE_CHECK_LINTS)?;
     w.reset()?;
 
     for (ty, scope) in [
