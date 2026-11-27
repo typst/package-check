@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use tracing::{Level, debug, span};
 use typst::Features;
 use typst::diag::{FileError, FileResult, PackageError, PackageResult};
+use typst::ecow::EcoString;
 use typst::foundations::Duration;
 use typst::foundations::{Bytes, Datetime};
 use typst::syntax::package::PackageSpec;
@@ -194,29 +195,23 @@ impl CheckedLoader {
             VirtualRoot::Project => self.root.world_dir(),
             VirtualRoot::Package(spec) => {
                 // If the current package is imported, return the package dir
-                // directly, otherwise try to find the package:
-                // 1. relative to the current world's package dir.
-                // 2. inside the current git directory.
-                // 3. in the system wide package cache.
-                if Some(spec) == self.package_spec.as_ref() {
+                // directly, otherwise try to find the package in the workspace.
+                if self.package_spec.as_ref() == Some(spec) {
                     self.root.package_dir()
-                } else if let Some(root) = find_relative_package(&self.root, spec) {
-                    resolved.insert(root).path()
                 } else {
-                    let root =
-                        find_in_repo_or_cache(&self.workspace, spec).map_err(FileError::Package)?;
-                    resolved.insert(root).path()
+                    let root = resolve_root(&self.workspace, spec).map_err(FileError::Package)?;
+                    resolved.insert(root)
                 }
             }
         };
 
-        let realized_path = id.vpath().realize(root).map_err(FileError::from)?;
+        let realized_path = id.vpath().realize(root.path()).map_err(FileError::from)?;
 
         // NOTE: To be fully correct, we would need to read the exclude globs of
         // the imported package and filter out files that are imported but
         // excluded. Though these issues will most likely be discovered during
         // package development.
-        if let Ok(relative_path) = realized_path.strip_prefix(self.root.package_dir()) {
+        if let Ok(relative_path) = realized_path.strip_prefix(self.root.package_dir().path()) {
             if self.exclude.matches_relative_file(relative_path) {
                 debug!("This file is excluded");
                 return Err(FileError::Other(Some(
@@ -244,8 +239,8 @@ struct VirtualSource {
 
 #[derive(Clone)]
 pub enum WorldRoot {
-    Package(PathBuf),
-    Template { package: PathBuf, template: PathBuf },
+    Package(FsRoot),
+    Template { package: FsRoot, template: FsRoot },
 }
 
 impl WorldRoot {
@@ -254,7 +249,7 @@ impl WorldRoot {
     }
 
     /// Returns the directory of the package this world lives in.
-    pub fn package_dir(&self) -> &Path {
+    pub fn package_dir(&self) -> &FsRoot {
         match self {
             WorldRoot::Package(path) => path,
             WorldRoot::Template { package, .. } => package,
@@ -263,7 +258,7 @@ impl WorldRoot {
 
     /// Returns the root of the world, either the template directory if this is
     /// a template root, otherwise the package directory.
-    pub fn world_dir(&self) -> &Path {
+    pub fn world_dir(&self) -> &FsRoot {
         match self {
             WorldRoot::Package(path) => path,
             WorldRoot::Template { template, .. } => template,
@@ -275,63 +270,30 @@ impl WorldRoot {
         match self {
             WorldRoot::Package(_) => None,
             WorldRoot::Template { package, template } => {
-                Some(template.strip_prefix(package).unwrap())
+                Some(template.path().strip_prefix(package.path()).unwrap())
             }
         }
     }
-
-    /// Returns the path in which all pacakges reside.
-    pub fn all_packages(&self) -> Option<&Path> {
-        // 1. version
-        // 2. package name
-        // 3. namespace
-        self.package_dir().parent()?.parent()?.parent()
-    }
 }
 
-// Try to find a package relative to the one that is being checked by the world.
-fn find_relative_package(root: &WorldRoot, spec: &PackageSpec) -> Option<FsRoot> {
-    let dir = root.all_packages()?;
-    let mut buf = dir.to_path_buf();
-
-    buf.push(spec.namespace.as_str());
-    buf.push(spec.name.as_str());
-    buf.push(spec.version.to_string());
-
-    if !buf.exists() {
-        debug!(
-            "Expected package `{spec}` to be present in `{}`",
-            dir.display()
-        );
-        return None;
-    }
-
-    Some(FsRoot::new(buf))
-}
-
-/// Try to find a pacakge in current git directory or in the on-disk cache.
-fn find_in_repo_or_cache(workspace: &Workspace, spec: &PackageSpec) -> PackageResult<FsRoot> {
-    if let Some(root) = workspace.repo().packages().obtain(spec) {
-        return Ok(root);
-    }
-
-    if let Some(data) = &workspace.system().data
+/// Try to find a pacakge in the workspace package paths.
+fn resolve_root(workspace: &Workspace, spec: &PackageSpec) -> PackageResult<FsRoot> {
+    if let Some(data) = workspace.system().data()
         && let Some(root) = data.obtain(spec)
     {
         return Ok(root);
     }
 
-    if let Some(cache) = &workspace.system().cache
+    if let Some(cache) = workspace.system().cache()
         && let Some(root) = cache.obtain(spec)
     {
         return Ok(root);
     }
 
-    Err(PackageError::NetworkFailed(Some(
+    Err(PackageError::NetworkFailed(Some(EcoString::from(
         "All packages are supposed to be present in the \
-         `packages` repository, or in the local cache."
-            .into(),
-    )))
+         `packages` repository, or in the local cache.",
+    ))))
 }
 
 /// Read a file from disk.

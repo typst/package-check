@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use typst::syntax::{FileId, PathError, RootedPath, VirtualPath};
+use typst_kit::files::FsRoot;
 
 /// A path inside a package that allows either retrieving the full or the
 /// package-relative path.
@@ -15,13 +16,13 @@ impl PackagePath<PathBuf> {
     /// Create a new package path from the package directory and a relative path
     /// within the directory.
     pub fn from_relative<T: AsRef<str>>(
-        package_dir: &Path,
+        package_dir: &FsRoot,
         relative_path: T,
     ) -> Result<Self, PathError> {
         let relative_path = VirtualPath::new(relative_path.as_ref())?;
 
-        let full_path = package_dir.join(relative_path.get_without_slash());
-        let offset = package_dir.components().count();
+        let full_path = package_dir.path().join(relative_path.get_without_slash());
+        let offset = package_dir.path().components().count();
         Ok(Self { offset, full_path })
     }
 }
@@ -30,13 +31,13 @@ impl<T: AsRef<Path>> PackagePath<T> {
     /// Create a new package path from the package dir and a full path that has
     /// to start with the package directory.
     #[track_caller]
-    pub fn from_full(package_dir: &Path, full_path: T) -> Self {
+    pub fn from_full(package_dir: &FsRoot, full_path: T) -> Self {
         let path = full_path.as_ref();
 
-        path.strip_prefix(package_dir)
+        path.strip_prefix(package_dir.path())
             .expect("full path must start with the pacakge directory");
 
-        let offset = package_dir.components().count();
+        let offset = package_dir.path().components().count();
         Self { offset, full_path }
     }
 
@@ -101,7 +102,7 @@ mod tests {
     fn from_relative() {
         #[track_caller]
         fn test_relative(root: &str, relative: &str) {
-            let path = PackagePath::from_relative(Path::new(root), relative).unwrap();
+            let path = PackagePath::from_relative(&FsRoot::new(root.into()), relative).unwrap();
             assert_eq!(path.full(), "/root/path/to/package/src/thing.typ");
             assert_eq!(path.relative(), "src/thing.typ");
         }
@@ -116,7 +117,7 @@ mod tests {
     fn from_relative_errors() {
         #[track_caller]
         fn test_relative(relative: &str, expected: PathError) {
-            let error = PackagePath::from_relative(Path::new("/"), relative).unwrap_err();
+            let error = PackagePath::from_relative(&FsRoot::new("/".into()), relative).unwrap_err();
             assert_eq!(expected, error);
         }
 
@@ -128,7 +129,7 @@ mod tests {
     fn from_full() {
         #[track_caller]
         fn test_full(root: &str, full: &str) {
-            let path = PackagePath::from_full(Path::new(root), full);
+            let path = PackagePath::from_full(&FsRoot::new(root.into()), full);
             assert_eq!(path.full(), "/root/path/to/package/src/thing.typ");
             assert_eq!(path.relative(), "src/thing.typ");
         }

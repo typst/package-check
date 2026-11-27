@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use codespan_reporting::term;
 use termcolor::{Color, ColorSpec, WriteColor};
 use tracing::error;
@@ -8,6 +6,7 @@ use typst::syntax::{FileId, Source};
 
 use crate::check::codes::{CodeType, Output, Overridable, SelectorType};
 use crate::check::diagnostics::{Diagnostic, Docs, Severity};
+use crate::workspace::SpecOrPath;
 use crate::world::SystemWorld;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
@@ -34,7 +33,11 @@ impl Show {
 }
 
 /// Print a check header for a package to the writer.
-pub fn write_header(mut w: impl WriteColor, package_dir: &Path, show: Show) -> std::io::Result<()> {
+pub fn write_header(
+    mut w: impl WriteColor,
+    spec_or_path: &SpecOrPath,
+    show: Show,
+) -> std::io::Result<()> {
     w.set_color(
         ColorSpec::new()
             .set_bold(true)
@@ -43,7 +46,23 @@ pub fn write_header(mut w: impl WriteColor, package_dir: &Path, show: Show) -> s
     )?;
     w.write_all(b"Checking ")?;
     w.reset()?;
-    writeln!(w, "`{}`", package_dir.display())?;
+
+    match spec_or_path {
+        SpecOrPath::Spec(spec, dir) => {
+            writeln!(w, "{spec}")?;
+
+            w.set_color(
+                ColorSpec::new()
+                    .set_intense(true)
+                    .set_fg(Some(Color::Black)),
+            )?;
+            if let Some(dir) = dir {
+                writeln!(w, "  (resolved path `{}`)", dir.path().display())?;
+            }
+            w.reset()?;
+        }
+        SpecOrPath::Path(dir) => writeln!(w, "`{}`", dir.path().display())?,
+    }
 
     if show == Show::Allowed {
         w.set_color(

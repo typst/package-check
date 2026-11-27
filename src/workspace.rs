@@ -1,151 +1,146 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use indexmap::IndexSet;
-use typst::syntax::package::{PackageSpec, PackageVersion};
+use typst::syntax::package::{PackageSpec, PackageVersion, VersionlessPackageSpec};
+use typst_kit::files::FsRoot;
 use typst_kit::fonts::FontStore;
 use typst_kit::packages::FsPackages;
 
-use crate::check::TryExt;
-use crate::check::codes::Code;
-use crate::check::diagnostics::{Diagnostic, Result};
+/// The input to check. Either a spec and the resolved directory, or a package
+/// directory.
+pub enum SpecOrPath {
+    Spec(PackageSpec, Option<FsRoot>),
+    Path(FsRoot),
+}
+
+/// System configuration.
+pub struct System {
+    pub package_path: Option<PathBuf>,
+    pub package_cache_path: Option<PathBuf>,
+    pub system_fonts: bool,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        Self {
+            package_path: SystemPackages::data_dir(),
+            package_cache_path: SystemPackages::cache_dir(),
+            system_fonts: true,
+        }
+    }
+}
+
+impl System {
+    pub const SANDBOXED: Self = Self {
+        package_path: None,
+        package_cache_path: None,
+        system_fonts: false,
+    };
+}
 
 /// Relevant workspace directories.
 #[derive(Clone)]
 pub struct Workspace(Arc<WorkspaceInner>);
 
 struct WorkspaceInner {
-    repo: PackagesRepo,
-    system: SystemPackages,
+    packages: SystemPackages,
     fonts: LazyLock<FontStore, Box<dyn Fn() -> FontStore + Send + Sync>>,
 }
 
 impl Workspace {
-    pub fn new(repo_dir: PathBuf, system: SystemPackages) -> Self {
+    pub fn new(system: System) -> Self {
         Self(Arc::new(WorkspaceInner {
-            repo: PackagesRepo::new(repo_dir),
-            system,
-            fonts: LazyLock::new(Box::new(discover_fonts)),
+            fonts: LazyLock::new(Box::new(move || discover_fonts(system.system_fonts))),
+            packages: SystemPackages {
+                data: system.package_path.map(FsPackages::new),
+                cache: system.package_cache_path.map(FsPackages::new),
+            },
         }))
-    }
-
-    /// The local `typst/packages` repository.
-    pub fn repo(&self) -> &PackagesRepo {
-        &self.0.repo
     }
 
     /// System wide installed packages.
     pub fn system(&self) -> &SystemPackages {
-        &self.0.system
+        &self.0.packages
     }
 
     /// Metadata about discovered fonts and lazily loaded fonts.
     pub fn fonts(&self) -> &FontStore {
         &self.0.fonts
     }
-}
 
-/// The local `typst/packages` repository.
-#[derive(Clone)]
-pub struct PackagesRepo {
-    repo_dir: PathBuf,
-    packages: FsPackages,
-}
-
-impl PackagesRepo {
-    pub fn new(repo_dir: PathBuf) -> Self {
-        Self {
-            packages: FsPackages::new(repo_dir.join("packages")),
-            repo_dir,
+    /// Try to resolve the spec in the local package path.
+    pub fn resolve_spec_or_path(&self, spec_or_path: &str) -> SpecOrPath {
+        if let Ok(spec) = spec_or_path.parse::<PackageSpec>() {
+            self.resolve_spec(spec)
+        } else {
+            SpecOrPath::Path(FsRoot::new(spec_or_path.into()))
         }
     }
 
-    /// The path of the `typst/packages` repository, which is used to resolve
-    /// package imports, among other things this.
-    pub fn dir(&self) -> &Path {
-        &self.repo_dir
-    }
-
-    /// The path of containing all the packages: `typst/packages/packages`.
-    pub fn packages(&self) -> &FsPackages {
-        &self.packages
-    }
-
-    /// Returns the path of the spec inside [`Self::packages`].
-    pub fn path_of(&self, spec: &PackageSpec) -> PathBuf {
-        let relative_path = format!("{}/{}/{}", spec.namespace, spec.name, spec.version);
-        self.packages.path().join(&relative_path)
-    }
-
-    /// Returns the `typst.toml` manifest path of the spec inside
-    /// [`Self::packages`].
-    pub fn manifest_path_of(&self, spec: &PackageSpec) -> PathBuf {
-        self.path_of(spec).join("typst.toml")
-    }
-
-    /// Resolves the previous version of the package inside [`Self::packages`].
-    pub fn find_versions(&self, spec: &PackageSpec) -> Result<IndexSet<PackageVersion>> {
-        let all_versions_dir = (self.packages.path())
-            .join(spec.namespace.as_str())
-            .join(spec.name.as_str());
-        let all_versions =
-            std::fs::read_dir(all_versions_dir).error(Code::Io, "Failed to list versions")?;
-
-        let mut versions = IndexSet::new();
-        for version_dir in all_versions {
-            let io_err = |err| {
-                Diagnostic::error(Code::Io)
-                    .with_message(format!("Failed read version directory ({err})"))
-            };
-
-            let version_dir = version_dir.map_err(io_err)?;
-            if !version_dir.file_type().map_err(io_err)?.is_dir() {
-                continue;
-            }
-
-            if let Some(dir) = version_dir.file_name().to_str()
-                && let Ok(version) = dir.parse::<PackageVersion>()
-            {
-                versions.insert(version);
-            }
-        }
-
-        versions.sort();
-        Ok(versions)
+    /// Try to resolve the spec in the local package path.
+    pub fn resolve_spec(&self, spec: PackageSpec) -> SpecOrPath {
+        let dir = (self.system().data()).and_then(|data| data.obtain(&spec));
+        SpecOrPath::Spec(spec, dir)
     }
 }
 
 /// System wide installed package locations that the compiler searches.
 #[derive(Clone)]
 pub struct SystemPackages {
-    /// Manually installed packages: [`FsPackages::system_data()`]
-    pub data: Option<FsPackages>,
-    /// Cached Universe packages: [`FsPackages::system_cache()`]
-    pub cache: Option<FsPackages>,
+    data: Option<FsPackages>,
+    cache: Option<FsPackages>,
 }
 
 impl SystemPackages {
-    pub fn empty() -> Self {
-        Self {
-            data: None,
-            cache: None,
-        }
+    /// Locally installed packages, by default: [`FsPackages::system_data()`]
+    pub fn data(&self) -> Option<&FsPackages> {
+        self.data.as_ref()
+    }
+
+    /// Cached Universe packages, by default: [`FsPackages::system_cache()`]
+    pub fn cache(&self) -> Option<&FsPackages> {
+        self.cache.as_ref()
+    }
+
+    pub fn data_dir() -> Option<PathBuf> {
+        dirs::data_dir().map(|path| path.join("typst/packages"))
+    }
+
+    pub fn cache_dir() -> Option<PathBuf> {
+        dirs::cache_dir().map(|path| path.join("typst/packages"))
     }
 }
 
-impl Default for SystemPackages {
-    fn default() -> Self {
-        Self {
-            data: dirs::data_dir().map(|path| FsPackages::new(path.join("typst/packages"))),
-            cache: dirs::cache_dir().map(|path| FsPackages::new(path.join("typst/packages"))),
-        }
+pub trait FsPackagesExt {
+    /// List all available versions.
+    fn list_versions(&self, spec: &VersionlessPackageSpec) -> IndexSet<PackageVersion>;
+}
+
+impl FsPackagesExt for FsPackages {
+    fn list_versions(&self, spec: &VersionlessPackageSpec) -> IndexSet<PackageVersion> {
+        let subdir = format!("{}/{}", spec.namespace, spec.name);
+        let mut versions = std::fs::read_dir(self.path().join(&subdir))
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.path())
+            .filter_map(|path| path.file_name()?.to_string_lossy().parse().ok())
+            .collect::<IndexSet<_>>();
+
+        versions.sort();
+
+        versions
     }
 }
 
-fn discover_fonts() -> FontStore {
+fn discover_fonts(system_fonts: bool) -> FontStore {
     let mut fonts = FontStore::new();
     fonts.extend(typst_kit::fonts::embedded());
-    // TODO: Should we not include system fonts here?
-    fonts.extend(typst_kit::fonts::system());
+
+    if system_fonts {
+        fonts.extend(typst_kit::fonts::system());
+    }
+
     fonts
 }
