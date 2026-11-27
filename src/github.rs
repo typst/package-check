@@ -11,20 +11,16 @@ use typst::syntax::package::{PackageSpec, PackageVersion, VersionlessPackageSpec
 
 use crate::check::codes::{self, Code, Output};
 use crate::check::diagnostics::{Diagnostic, Docs, Severity};
-use crate::check::{self, Result, TryExt};
-use crate::github::api::check::CheckRun;
+use crate::check::{Result, TryExt, all_checks};
+use crate::github::api::check::{Annotation, AnnotationLevel, CheckRun, CheckRunOutput};
 use crate::github::api::pr::{Comment, PullRequest, PullRequestUpdate};
 use crate::github::api::{AuthInstallation, AuthJwt, GitHub, RepositoryId};
-use crate::workspace::{SystemPackages, Workspace};
+use crate::github::git::PackagesRepo;
+use crate::workspace::{FsPackagesExt, Workspace};
 use crate::world::SystemWorld;
 
 pub mod api;
 pub mod git;
-
-use self::{
-    api::check::{Annotation, AnnotationLevel, CheckRunOutput},
-    git::GitRepo,
-};
 
 const MAX_ANNOTATIONS: usize = 50;
 const COMMENT_TAG_AUTHOR: &str = "<!-- package-check-comment-author -->";
@@ -33,30 +29,12 @@ const COMMENT_TAG_REVIEW: &str = "<!-- package-check-comment-review -->";
 /// Application configuration, read from .env file.
 #[derive(Clone)]
 pub struct AppState {
-    private_key: String,
-    app_id: String,
+    pub private_key: String,
+    pub app_id: String,
     pub workspace: Workspace,
 }
 
 impl AppState {
-    pub fn read() -> AppState {
-        AppState {
-            private_key: std::env::var("GITHUB_PRIVATE_KEY")
-                .expect("GITHUB_PRIVATE_KEY is not set.")
-                .replace('&', "\n"),
-            app_id: std::env::var("GITHUB_APP_IDENTIFIER")
-                .expect("GITHUB_APP_IDENTIFIER is not set."),
-            workspace: Workspace::new(
-                std::env::var("PACKAGES_DIR")
-                    .or_else(|_| std::env::var("GITHUB_WORKSPACE"))
-                    .expect("PACKAGES_DIR is not set.")
-                    .into(),
-                // Ignore system wide installed packages.
-                SystemPackages::empty(),
-            ),
-        }
-    }
-
     #[expect(clippy::result_unit_err)]
     pub fn github_api_client(&self) -> std::result::Result<GitHub<AuthJwt>, ()> {
         let Ok(private_key) = RS256KeyPair::from_pem(&self.private_key) else {
@@ -79,11 +57,12 @@ impl AppState {
 
 pub async fn run_action(
     workspace: &Workspace,
+    packages_repo: &PackagesRepo,
     api_client: &GitHub<AuthInstallation>,
     repo: &RepositoryId,
     pr: &PullRequest,
 ) -> Result<()> {
-    let kind = check_pr(workspace, api_client, repo, pr).await?;
+    let kind = check_pr(workspace, packages_repo, api_client, repo, pr).await?;
 
     let previous_comments = api_client
         .list_pr_comments(repo, pr.number)
@@ -126,7 +105,7 @@ impl Touched {
     }
 }
 
-fn touched(git_repo: &GitRepo) -> Result<Touched> {
+fn touched(git_repo: &PackagesRepo) -> Result<Touched> {
     let touched_files = git_repo.files_touched_by("HEAD")?;
 
     let mut outside_of_packages = false;
@@ -228,12 +207,12 @@ impl PrKind {
 
 async fn check_pr(
     workspace: &Workspace,
+    packages_repo: &PackagesRepo,
     api_client: &GitHub<AuthInstallation>,
     repo: &RepositoryId,
     pr: &PullRequest,
 ) -> Result<PrKind> {
-    let git_repo = GitRepo::open(workspace.repo().dir().to_owned())?;
-    let touched = touched(&git_repo)?;
+    let touched = touched(packages_repo)?;
     debug!(
         "This commit touched the following packages: {:#?}",
         touched.packages
@@ -256,8 +235,7 @@ async fn check_pr(
 
     let other_versions = other_package_versions(workspace, &touched)?;
     let different_authors =
-        different_package_authors(workspace, api_client, &git_repo, pr, repo, &other_versions)
-            .await?;
+        different_package_authors(api_client, packages_repo, pr, repo, &other_versions).await?;
 
     // Run checks in parallel.
     let mut tasks = Vec::with_capacity(touched.packages.len());
@@ -328,7 +306,8 @@ fn other_package_versions(
     // Read all package versions.
     for package in touched.packages.iter() {
         if let Entry::Vacant(vacant) = other_package_versions.entry(package.versionless()) {
-            let versions = workspace.repo().find_versions(package)?;
+            let repo_packages = workspace.system().data().unwrap();
+            let versions = repo_packages.list_versions(&package.versionless());
             vacant.insert(versions);
         }
     }
@@ -346,24 +325,20 @@ type DifferentPackageAuthors = IndexMap<String, Vec<PackageSpec>>;
 
 /// Packages that have previously been published by different authors.
 async fn different_package_authors(
-    workspace: &Workspace,
     api_client: &GitHub<AuthInstallation>,
-    git_repo: &GitRepo,
+    git_repo: &PackagesRepo,
     pr: &PullRequest,
     repository: &RepositoryId,
     other_versions: &OtherPackageVersions,
 ) -> Result<DifferentPackageAuthors> {
     let mut different_authors = DifferentPackageAuthors::default();
     for (package, versions) in other_versions.iter() {
-        let Some(version) = versions.last() else {
+        let Some(&latest) = versions.last() else {
             continue;
         };
 
-        let newest_spec = package.clone().at(*version);
-        let manifest = workspace.repo().manifest_path_of(&newest_spec);
-        let Some(previous_commit) = git_repo.commit_for_file(&manifest) else {
-            continue;
-        };
+        let manifest_path = format!("packages/{}/{}/{latest}", package.namespace, package.name);
+        let previous_commit = git_repo.commit_for_file(manifest_path.as_ref())?;
         debug!("Found previous commit: {previous_commit}");
 
         let previous_prs = api_client
@@ -383,7 +358,7 @@ async fn different_package_authors(
                 different_authors
                     .entry(prev_author)
                     .or_default()
-                    .push(newest_spec);
+                    .push(package.clone().at(latest));
             }
         }
     }
@@ -715,20 +690,10 @@ impl CheckedPackage {
 
 async fn check_package(
     workspace: Workspace,
-    package: PackageSpec,
+    spec: PackageSpec,
 ) -> (Option<Output>, CheckRunOutput) {
-    let res = check::all_checks(
-        &workspace,
-        Some(&package),
-        PathBuf::from_iter([
-            "packages",
-            package.namespace.as_str(),
-            package.name.as_str(),
-            package.version.to_string().as_str(),
-        ]),
-        false,
-    )
-    .await;
+    let spec_or_path = workspace.resolve_spec(spec.clone());
+    let res = all_checks(&workspace, spec_or_path, false).await;
 
     match res {
         Ok((checks, diags)) => {
@@ -742,7 +707,7 @@ async fn check_package(
 
             let world = &checks.worlds.package;
             for diag in output.denied.all() {
-                match diagnostic_to_annotation(world, &package, diag) {
+                match diagnostic_to_annotation(world, &spec, diag) {
                     Some(annotation) => annotations.push(annotation),
                     None => unplaced.push(diag),
                 }
@@ -765,7 +730,7 @@ async fn check_package(
             };
             let check_run_output = CheckRunOutput {
                 title,
-                summary: summary(&package, &output, suppressed, &unplaced),
+                summary: summary(&spec, &output, suppressed, &unplaced),
                 annotations,
             };
 

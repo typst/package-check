@@ -5,13 +5,13 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
-use typst::syntax::package::PackageSpec;
 use typst_package_check::check::codes::{Code, process_diagnostics};
 use typst_package_check::check::{TryExt, all_checks};
 use typst_package_check::github::AppState;
 use typst_package_check::github::api::pr::PullRequestEvent;
 use typst_package_check::github::api::{Installation, RepositoryId};
-use typst_package_check::workspace::{SystemPackages, Workspace};
+use typst_package_check::github::git::PackagesRepo;
+use typst_package_check::workspace::{System, SystemPackages, Workspace};
 use typst_package_check::{cli, github, json};
 
 #[derive(clap::Parser)]
@@ -49,6 +49,20 @@ struct CheckCommand {
     /// in the @preview/name:version format (to run in the packages
     /// directory of typst/packages).
     packages: Vec<String>,
+
+    /// Custom path to the local packages, defaults to system-dependent
+    /// location. Use `unset` to not search local packages at all.
+    #[clap(long, env = "TYPST_PACKAGE_PATH")]
+    package_path: Option<PathBuf>,
+
+    /// Custom path to the package cache, defaults to system-dependent location.
+    /// Use `unset` to not search the packages cache at all.
+    #[clap(long, env = "TYPST_PACKAGE_CACHE_PATH")]
+    package_cache_path: Option<PathBuf>,
+
+    /// Ensures system fonts won't be searched.
+    #[clap(long, env = "TYPST_IGNORE_SYSTEM_FONTS")]
+    ignore_system_fonts: bool,
 
     /// Skip lints that require network access.
     #[clap(long)]
@@ -165,12 +179,18 @@ async fn run_cli(mut cmd: CheckCommand) -> ExitCode {
         cmd.packages.push(".".into());
     }
 
-    let packages_repo_dir = PathBuf::from(
-        std::env::var("PACKAGES_DIR")
-            .or_else(|_| std::env::var("GITHUB_WORKSPACE"))
-            .unwrap_or(".".to_owned()),
-    );
-    let workspace = Workspace::new(packages_repo_dir, SystemPackages::default());
+    let unset_path = |p: PathBuf| (&p != "unset").then_some(p);
+    let workspace = Workspace::new(System {
+        package_path: cmd
+            .package_path
+            .map(unset_path)
+            .unwrap_or_else(SystemPackages::data_dir),
+        package_cache_path: cmd
+            .package_cache_path
+            .map(unset_path)
+            .unwrap_or_else(SystemPackages::cache_dir),
+        system_fonts: !cmd.ignore_system_fonts,
+    });
 
     let color = match cmd.color {
         clap::ColorChoice::Auto => termcolor::ColorChoice::Auto,
@@ -181,22 +201,18 @@ async fn run_cli(mut cmd: CheckCommand) -> ExitCode {
 
     let mut exit_code: Option<u8> = None;
     for spec_or_path in cmd.packages.iter() {
-        let package_spec: Option<PackageSpec> = spec_or_path.parse().ok();
-        let package_dir = if let Some(ref package_spec) = package_spec {
-            workspace.repo().path_of(package_spec)
-        } else {
-            PathBuf::from(spec_or_path)
-        };
+        let spec_or_path = workspace.resolve_spec_or_path(spec_or_path);
 
         if !cmd.json {
             let mut buf = stdout.buffer();
             let mut buf = typst_utils::defer(&mut buf, |buf| stdout.print(buf).unwrap());
-            cli::write_header(buf.deref_mut(), &package_dir, cmd.show.into()).unwrap();
+            cli::write_header(buf.deref_mut(), &spec_or_path, cmd.show.into()).unwrap();
         }
 
         let mut buf = stdout.buffer();
         let mut buf = typst_utils::defer(&mut buf, |buf| stdout.print(buf).unwrap());
-        let res = all_checks(&workspace, package_spec.as_ref(), package_dir, cmd.offline).await;
+
+        let res = all_checks(&workspace, spec_or_path, cmd.offline).await;
         match res {
             Ok((checks, diags)) => {
                 let world = &checks.worlds.package;
@@ -245,7 +261,24 @@ pub fn lints_help() {
 }
 
 pub async fn run_action() {
-    let state = AppState::read();
+    let packages_repo = PackagesRepo::new(
+        std::env::var("PACKAGES_DIR")
+            .or_else(|_| std::env::var("GITHUB_WORKSPACE"))
+            .expect("PACKAGES_DIR is not set.")
+            .into(),
+    );
+
+    let state = AppState {
+        private_key: std::env::var("GITHUB_PRIVATE_KEY")
+            .expect("GITHUB_PRIVATE_KEY is not set.")
+            .replace('&', "\n"),
+        app_id: std::env::var("GITHUB_APP_IDENTIFIER").expect("GITHUB_APP_IDENTIFIER is not set."),
+        workspace: Workspace::new(System {
+            // Resolve packages inside the `typst/packages` repository.
+            package_path: Some(packages_repo.dir().join("packages")),
+            ..System::SANDBOXED
+        }),
+    };
 
     let api_client = state
         .github_api_client()
@@ -275,6 +308,7 @@ pub async fn run_action() {
 
     github::run_action(
         &state.workspace,
+        &packages_repo,
         &api_client,
         &repository,
         &event.pull_request,

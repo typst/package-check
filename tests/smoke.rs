@@ -31,9 +31,9 @@ fn typst_check_with_spec() {
         .unwrap();
 
     exec()
-        .current_dir("tests/packages")
-        .env("PACKAGES_DIR", ".")
         .check()
+        .arg("--package-path=tests/packages/packages")
+        .arg("--package-cache-path=unset")
         .arg("@local/second:0.2.1")
         .must_fail()
         .stdout

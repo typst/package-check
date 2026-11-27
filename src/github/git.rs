@@ -8,23 +8,25 @@ use tracing::debug;
 use crate::check::codes::Code;
 use crate::check::{Result, TryExt};
 
-pub struct GitRepo {
+/// The local `typst/packages` repository.
+pub struct PackagesRepo {
     dir: PathBuf,
 }
 
-impl GitRepo {
-    pub fn open(dir: PathBuf) -> Result<Self> {
-        let repo = GitRepo { dir };
-        traced_git(["config", "--global", "--add", "safe.directory", repo.dir()?])?;
-        Ok(repo)
+impl PackagesRepo {
+    pub fn new(dir: PathBuf) -> Self {
+        PackagesRepo { dir }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn files_touched_by(&self, sha: impl AsRef<str>) -> Result<Vec<PathBuf>> {
         debug!("Listing files touched by {}", sha.as_ref());
-        let command_output = String::from_utf8(
-            traced_git([
-                "-C",
-                self.dir()?,
+
+        let output = run_traced(
+            self.git().args([
                 "diff-tree",
                 "--no-commit-id",
                 "--name-only",
@@ -35,52 +37,40 @@ impl GitRepo {
                     .unwrap_or("main"),
                 sha.as_ref(),
                 "--",
-            ])?
-            .stdout,
-        )
-        .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?;
+            ]),
+        )?;
 
-        debug!("Done");
+        let output = String::from_utf8(output.stdout)
+            .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?;
 
-        Ok(parse_diff_tree_paths(&command_output))
+        Ok(parse_diff_tree_paths(&output))
     }
 
-    pub fn commit_for_file(&self, file: &Path) -> Option<String> {
+    /// `file` should be a path relative to the repository root.
+    pub fn commit_for_file(&self, file: &Path) -> Result<String> {
         debug!("Finding the commit that last touched {}", file.display());
 
-        let output = String::from_utf8(
-            traced_git([
-                "-C",
-                self.dir.to_str()?,
-                "blame",
-                "--porcelain",
-                "--",
-                Path::new(".").canonicalize().ok()?.join(file).to_str()?,
-            ])
-            .ok()?
-            .stdout,
-        )
-        .ok()?;
+        let output = run_traced(self.git().args(["rev-list", "-1", "HEAD"]).arg(file))?;
 
-        output
-            .lines()
-            .next()?
-            .split(' ')
-            .next()
-            .map(|commit| commit.to_owned())
+        Ok(str::from_utf8(&output.stdout)
+            .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?
+            .trim()
+            .to_string())
     }
 
-    pub fn dir(&self) -> Result<&str> {
-        self.dir
-            .to_str()
-            .error(Code::GitUtf8, "Directory name is not valid UTF-8")
+    fn git(&self) -> Command {
+        let mut cmd = Command::new("git");
+        cmd.arg("-c")
+            .arg(format!("safe.directory={}", self.dir.display()))
+            .arg("-C")
+            .arg(&self.dir);
+        cmd
     }
 }
 
 #[tracing::instrument(name = "git-command")]
-fn traced_git<'a>(args: impl IntoIterator<Item = &'a str> + std::fmt::Debug) -> Result<Output> {
-    let out = Command::new("git")
-        .args(args)
+fn run_traced(command: &mut Command) -> Result<Output> {
+    let out = command
         .stderr(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

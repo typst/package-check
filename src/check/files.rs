@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use typst::syntax::{FileId, RootedPath, VirtualPath};
+use typst_kit::files::FsRoot;
 use walkdir::WalkDir;
 
 use crate::check::Diagnostics;
@@ -87,7 +88,7 @@ pub fn walk(dir: &Path) -> ignore::Walk {
 
 pub fn check(
     diags: &mut Diagnostics,
-    package_dir: &Path,
+    package_dir: &FsRoot,
     manifest: &Manifest,
     readme: &Option<Readme>,
 ) -> Files {
@@ -97,13 +98,13 @@ pub fn check(
     // The bundler enables some local ignore features, which can be confusing.
     // Collect the list of files the bundler would consider bundling, without
     // the exclude globs. Use it to determine if a file is ignored.
-    let without_ignored = walk(package_dir)
+    let without_ignored = walk(package_dir.path())
         .flatten()
         .filter_map(|ch| ch.file_type()?.is_file().then(|| ch.into_path()))
         .collect::<HashSet<_>>();
 
     let mut files = Files::default();
-    for ch in WalkDir::new(package_dir).into_iter().flatten() {
+    for ch in WalkDir::new(package_dir.path()).into_iter().flatten() {
         let Ok(metadata) = ch.metadata() else {
             continue;
         };
@@ -333,8 +334,8 @@ fn link_manuals(
     }
 }
 
-fn check_special_files(diags: &mut Diagnostics, package_dir: &Path) -> Result<()> {
-    let entries = std::fs::read_dir(package_dir).map_err(|err| {
+fn check_special_files(diags: &mut Diagnostics, package_dir: &FsRoot) -> Result<()> {
+    let entries = std::fs::read_dir(package_dir.path()).map_err(|err| {
         Diagnostic::error(Code::Io)
             .with_message(format!("Failed to read package directory ({err})"))
     })?;

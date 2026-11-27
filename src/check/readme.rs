@@ -1,6 +1,5 @@
 use std::io::Cursor;
 use std::ops::Range;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use comrak::nodes::{LineColumn, NodeList, NodeValue as MdNode, Sourcepos};
@@ -13,6 +12,7 @@ use url::Url;
 use crate::check::codes::Code;
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::check::path::PackagePath;
+use crate::workspace::Workspace;
 use crate::{
     check::{Diagnostics, TryExt, imports, kebab_case},
     world::SystemWorld,
@@ -24,10 +24,14 @@ pub struct Readme {
     pub linked_files: Vec<PackagePath>,
 }
 
-pub fn check(world: &SystemWorld, diags: &mut Diagnostics) -> crate::check::Result<Readme> {
+pub fn check(
+    workspace: &Workspace,
+    world: &SystemWorld,
+    diags: &mut Diagnostics,
+) -> crate::check::Result<Readme> {
     // check syntax, versions and kebab-case
     // warn on unsupported gfm features
-    let text = std::fs::read_to_string(world.root().package_dir().join("README.md"))
+    let text = std::fs::read_to_string(world.root().package_dir().path().join("README.md"))
         .error(Code::ReadmeIo, "Failed to read README.md")?;
 
     let arena = comrak::Arena::new();
@@ -81,7 +85,7 @@ pub fn check(world: &SystemWorld, diags: &mut Diagnostics) -> crate::check::Resu
             }
             // Basic Typst examples linting
             MdNode::CodeBlock(code_block) => {
-                check_readme_code_block(world, diags, code_block, md_node.sourcepos);
+                check_readme_code_block(workspace, world, diags, code_block, md_node.sourcepos);
             }
             // Check if all links are valid.
             MdNode::Link(link) => {
@@ -114,6 +118,7 @@ pub fn check(world: &SystemWorld, diags: &mut Diagnostics) -> crate::check::Resu
 }
 
 fn check_readme_code_block(
+    workspace: &Workspace,
     world: &SystemWorld,
     diags: &mut Diagnostics,
     code_block: &comrak::nodes::NodeCodeBlock,
@@ -153,7 +158,7 @@ fn check_readme_code_block(
 
     kebab_case::check_ast(world, diags, source.root(), true);
 
-    imports::check_ast(diags, world, source.root(), Path::new("README.md"));
+    imports::check_source(diags, workspace, world, &source);
 }
 
 fn check_readme_html(
