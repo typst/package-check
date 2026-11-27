@@ -1,3 +1,2 @@
-fatal error [manifest/io]: Failed to read manifest (typst.toml) contents (No such file or directory (os error 2))
-= hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-metadata
+fatal error [spec/resolve]: Failed to resolve package specification `@local/third:0.0.0`
 

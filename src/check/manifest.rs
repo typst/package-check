@@ -13,6 +13,7 @@ use typst::foundations::Target;
 use typst::syntax::package::{PackageSpec, PackageVersion};
 use typst::syntax::{FileId, RootedPath, VirtualPath};
 use typst::{Feature, Features};
+use typst_kit::files::FsRoot;
 
 use crate::check::codes::{Code, CodeType, SelectorType};
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
@@ -110,11 +111,11 @@ pub enum Selector {
 
 pub fn check(
     workspace: &Workspace,
-    package_dir: &Path,
+    package_dir: &FsRoot,
     diags: &mut Diagnostics,
     package_spec: Option<&PackageSpec>,
 ) -> Result<(Manifest, Worlds)> {
-    let manifest_path = package_dir.join("typst.toml");
+    let manifest_path = package_dir.path().join("typst.toml");
     debug!("Reading manifest at {}", &manifest_path.display());
     let manifest_contents = std::fs::read_to_string(&manifest_path).map_err(|err| {
         Diagnostic::error(Code::ManifestIo)
@@ -148,8 +149,12 @@ pub fn check(
         .item;
     let name = check_name(&mut package, package_spec);
     let version = check_version(&mut package, package_spec);
-    let exclude = check_exclude(package_dir, &mut package)
-        .unwrap_or_else(|| Spanned::new(OverrideBuilder::new(package_dir), package.item.span()));
+    let exclude = check_exclude(package_dir, &mut package).unwrap_or_else(|| {
+        Spanned::new(
+            OverrideBuilder::new(package_dir.path()),
+            package.item.span(),
+        )
+    });
     check_compiler_version(&mut package);
     check_license(&mut package);
     check_description(&mut package);
@@ -193,7 +198,7 @@ pub fn check(
     let world = SystemWorld::new(
         package.entrypoint.val.clone(),
         workspace.clone(),
-        WorldRoot::Package(package_dir.to_owned()),
+        WorldRoot::Package(package_dir.clone()),
         target_features(package_check.as_deref()),
         package_spec.clone(),
         package.exclude.val.clone(),
@@ -201,7 +206,7 @@ pub fn check(
 
     let template_world = world_for_template(
         workspace,
-        package_dir,
+        package_dir.clone(),
         package_spec,
         &package,
         &template,
@@ -473,7 +478,7 @@ fn check_urls(package: &mut TableParser) -> (Option<Spanned<String>>, Option<Spa
 }
 
 fn check_exclude(
-    package_dir: &Path,
+    package_dir: &FsRoot,
     package: &mut TableParser,
 ) -> Option<Spanned<OverrideBuilder>> {
     let exclude = package
@@ -507,7 +512,7 @@ fn check_exclude(
             Ok(exclusion.item)
         })
         .parsed(|exclude| {
-            let mut globs = OverrideBuilder::new(package_dir);
+            let mut globs = OverrideBuilder::new(package_dir.path());
             for glob in exclude {
                 globs.add(&glob.val).map_err(|err| {
                     Diagnostic::error(Code::ManifestPackageExcludeInvalid)
@@ -658,7 +663,7 @@ where
     false
 }
 
-fn check_template(manifest: &mut toml::File, package_dir: &Path) -> Option<Spanned<Template>> {
+fn check_template(manifest: &mut toml::File, package_dir: &FsRoot) -> Option<Spanned<Template>> {
     let mut template = manifest
         .optional_field("template")?
         .expected_table(Code::ManifestTemplateType)?;
@@ -721,7 +726,7 @@ fn check_template(manifest: &mut toml::File, package_dir: &Path) -> Option<Spann
 
 fn world_for_template(
     workspace: &Workspace,
-    package_dir: &Path,
+    package_dir: FsRoot,
     package_spec: Option<PackageSpec>,
     package: &Spanned<Package>,
     template: &Option<Spanned<Template>>,
@@ -733,8 +738,8 @@ fn world_for_template(
     let main = template.entrypoint.as_ref()?;
 
     let root = WorldRoot::Template {
-        package: package_dir.to_owned(),
-        template: template_dir.full().to_owned(),
+        package: package_dir,
+        template: FsRoot::new(template_dir.full().to_owned()),
     };
 
     let world = SystemWorld::new(
@@ -751,7 +756,7 @@ fn world_for_template(
 
 fn dont_exclude_template_files(
     diags: &mut Diagnostics,
-    package_dir: &Path,
+    package_dir: &FsRoot,
     exclude: &Exclude,
     template: &Spanned<Template>,
 ) {

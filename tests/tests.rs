@@ -8,9 +8,10 @@ use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use termcolor::ColorChoice;
 use typst::ecow::EcoString;
 use typst::syntax::package::{PackageSpec, PackageVersion};
+use typst_package_check::check;
 use typst_package_check::check::codes::process_diagnostics;
 use typst_package_check::cli::{self, Show};
-use typst_package_check::workspace::{SystemPackages, Workspace};
+use typst_package_check::workspace::{System, Workspace};
 
 #[derive(Debug)]
 struct Snapshot {
@@ -87,7 +88,10 @@ fn main() -> anyhow::Result<ExitCode> {
     let filtered = all - snapshots.len();
 
     // Ignore system wide installed packages.
-    let workspace = Workspace::new("tests/packages".into(), SystemPackages::empty());
+    let workspace = Workspace::new(System {
+        package_path: Some("tests/packages/packages".into()),
+        ..System::SANDBOXED
+    });
     let results = snapshots
         .par_iter()
         .map(|snapshot| {
@@ -153,12 +157,9 @@ enum TestResult {
 }
 
 fn check_snapshot(workspace: &Workspace, snapshot: &Snapshot) -> anyhow::Result<TestResult> {
-    eprintln!("run {}", snapshot.spec,);
-    let res = typst_package_check::check::offline_checks(
-        workspace,
-        Some(&snapshot.spec),
-        workspace.repo().path_of(&snapshot.spec),
-    );
+    eprintln!("run {}", snapshot.spec);
+    let spec_or_path = workspace.resolve_spec(snapshot.spec.clone());
+    let res = check::offline_checks(workspace, spec_or_path);
 
     // Format diagnostics.
     let mut buf = termcolor::BufferWriter::stdout(ColorChoice::Never).buffer();
