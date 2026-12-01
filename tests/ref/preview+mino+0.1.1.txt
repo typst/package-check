@@ -6,6 +6,16 @@
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description
 
+error[readme/example/error]: Readme example error:
+file not found (searched at tests/packages/packages/preview/mino/0.1.1/typst-package/lib.typ)
+  ┌─ README.md:9:8
+  │
+9 │ #import "typst-package/lib.typ": decode-fumen, render-field
+  │         ^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+  = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
 error[compile/error]: Compile error:
 failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
   ┌─ mino.typ:1:8
@@ -29,5 +39,5 @@ error[manifest/package/homepage/redundant]: Use the homepage field only if there
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-metadata
 
-3 errors, 1 warning, and 0 notes
+4 errors, 1 warning, and 0 notes
 

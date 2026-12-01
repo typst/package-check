@@ -268,7 +268,6 @@ impl<'a> Files<'a> for SystemWorld {
         let lines = lines(self, id)?;
         lines
             .byte_to_line(given)
-            .map(|line| line + self.virtual_line_shift(id))
             .ok_or_else(|| CodespanError::IndexTooLarge {
                 given,
                 max: lines.len_bytes(),
@@ -277,7 +276,6 @@ impl<'a> Files<'a> for SystemWorld {
 
     fn line_range(&'a self, id: FileId, given: usize) -> CodespanResult<Range<usize>> {
         let lines = lines(self, id)?;
-        let given = given - self.virtual_line_shift(id);
         lines
             .line_to_range(given)
             .ok_or_else(|| CodespanError::LineTooLarge {

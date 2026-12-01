@@ -2,10 +2,8 @@
 //!
 //! Most of this module is copied from typst-cli.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use parking_lot::Mutex;
 use tracing::{Level, debug, span};
 use typst::Features;
 use typst::diag::{FileError, FileResult, PackageError, PackageResult};
@@ -22,6 +20,57 @@ use typst_kit::files::{FileLoader, FileStore, FsRoot};
 use crate::check::Exclude;
 use crate::check::files::Ignored;
 use crate::workspace::Workspace;
+
+/// A world that provides access to the operating system.
+pub struct ExampleWorld<'a> {
+    /// The original system world.
+    world: &'a SystemWorld,
+    source: Source,
+}
+
+impl<'a> ExampleWorld<'a> {
+    pub fn new(world: &'a SystemWorld, source: Source) -> Self {
+        Self { world, source }
+    }
+}
+
+impl World for ExampleWorld<'_> {
+    fn library(&self) -> &LazyHash<Library> {
+        self.world.library()
+    }
+
+    fn book(&self) -> &LazyHash<FontBook> {
+        self.world.book()
+    }
+
+    fn main(&self) -> FileId {
+        self.source.id()
+    }
+
+    fn source(&self, id: FileId) -> FileResult<Source> {
+        if id == self.source.id() {
+            Ok(self.source.clone())
+        } else {
+            self.world.source(id)
+        }
+    }
+
+    fn file(&self, id: FileId) -> FileResult<Bytes> {
+        if id == self.source.id() {
+            Ok(Bytes::from_string(self.source.clone()))
+        } else {
+            self.world.file(id)
+        }
+    }
+
+    fn font(&self, index: usize) -> Option<Font> {
+        self.world.font(index)
+    }
+
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
+        self.world.today(offset)
+    }
+}
 
 /// A world that provides access to the operating system.
 pub struct SystemWorld {
@@ -46,6 +95,7 @@ impl SystemWorld {
         features: Features,
         package_spec: Option<PackageSpec>,
         exclude: Exclude,
+        ignored: Ignored,
     ) -> Self {
         let main = FileId::new(RootedPath::new(VirtualRoot::Project, input));
         let library = Library::builder().with_features(features).build();
@@ -54,8 +104,7 @@ impl SystemWorld {
             root,
             package_spec,
             exclude,
-            ignored: Ignored::empty(),
-            virtual_sources: Mutex::new(HashMap::new()),
+            ignored,
         };
         Self {
             main,
@@ -65,41 +114,19 @@ impl SystemWorld {
         }
     }
 
-    /// Set excluded files.
-    pub fn with_exclude(mut self, exclude: Exclude) -> Self {
+    /// Set empty [`Exclude`] and [`Ignored`], which will allow reading all
+    /// files.
+    pub fn with_empty_exclude_and_ignore(mut self) -> Self {
+        self.files.loader_mut().exclude = Exclude::empty();
+        self.files.loader_mut().ignored = Ignored::empty();
         // Reset the file store, so the new rules will apply.
         self.files.reset();
-        self.files.loader_mut().exclude = exclude;
-        self
-    }
-
-    /// Set ignored files.
-    pub fn with_ignored(mut self, ignored: Ignored) -> Self {
-        // Reset the file store, so the new rules will apply.
-        self.files.reset();
-        self.files.loader_mut().ignored = ignored;
         self
     }
 
     /// The root relative to which absolute paths are resolved.
     pub fn root(&self) -> &WorldRoot {
         &self.files.loader().root
-    }
-
-    pub fn virtual_source(
-        &self,
-        id: FileId,
-        bytes: Bytes,
-        line_shift: usize,
-    ) -> FileResult<Source> {
-        let virt = VirtualSource { line_shift, bytes };
-        self.files.loader().virtual_sources.lock().insert(id, virt);
-        self.files.source(id)
-    }
-
-    pub fn virtual_line_shift(&self, id: FileId) -> usize {
-        let sources = self.files.loader().virtual_sources.lock();
-        sources.get(&id).map(|virt| virt.line_shift).unwrap_or(0)
     }
 
     pub fn workspace(&self) -> &Workspace {
@@ -153,19 +180,12 @@ struct CheckedLoader {
     exclude: Exclude,
     /// Files that are ignored, due to bundling rules.
     ignored: Ignored,
-
-    /// Virtual sources.
-    virtual_sources: Mutex<HashMap<FileId, VirtualSource>>,
 }
 
 impl FileLoader for CheckedLoader {
     fn load(&self, id: FileId) -> FileResult<Bytes> {
-        if let Some(virt) = self.virtual_sources.lock().get(&id) {
-            Ok(virt.bytes.clone())
-        } else {
-            let path = self.resolve_system_path(id)?;
-            read_from_disk(&path).map(Bytes::new)
-        }
+        let path = self.resolve_system_path(id)?;
+        read_from_disk(&path).map(Bytes::new)
     }
 }
 
@@ -215,11 +235,6 @@ impl CheckedLoader {
         debug!("Resolved to {}", realized_path.display());
         Ok(realized_path)
     }
-}
-
-struct VirtualSource {
-    line_shift: usize,
-    bytes: Bytes,
 }
 
 #[derive(Clone)]

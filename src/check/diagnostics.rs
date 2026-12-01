@@ -374,6 +374,7 @@ impl Docs {
     pub const CODE_STYLE: &str = "https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files";
     pub const LICENSE: &str = "https://github.com/typst/packages/blob/main/docs/licensing.md";
     pub const DOCS: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md";
+    pub const DOCS_README_EXAMPLES: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#examples";
     pub const DOCS_LINKING_RESOURCES: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#linking-resources";
     pub const DOCS_IMAGE_ALT: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#alternative-descriptions-for-images";
     pub const DOCS_GFM: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#differences-from-standard-markdown";
