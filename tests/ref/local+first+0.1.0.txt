@@ -20,6 +20,16 @@
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-metadata
 
+error[files/fonts]: Font files are not allowed.
+
+Delete them and instruct your users to install them manually, in your README and/or in a documentation comment.
+  ┌─ fonts/empty.woff2:1:0
+  │
+1 │ 
+  │ ^
+  │
+  = hint: See https://github.com/typst/packages/blob/main/docs/resources.md#fonts-are-not-supported-in-packages
+
 error[compile/error]: Compile error:
 failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
   ┌─ template/main.typ:1:8
@@ -34,23 +44,7 @@ unknown variable: html
 7 │ #html.p[Hello there.]
   │  ^^^^
 
-error[files/fonts]: Font files are not allowed.
-
-Delete them and instruct your users to install them manually, in your README and/or in a documentation comment.
-  ┌─ fonts/empty.woff2:1:0
-  │
-1 │ 
-  │ ^
-  │
-  = hint: See https://github.com/typst/packages/blob/main/docs/resources.md#fonts-are-not-supported-in-packages
-
-error[manifest/tool/package-check/targets/duplicate]: duplicate compiler target `"paged"`
-   ┌─ typst.toml:13:20
-   │
-13 │ targets = ["paged", "paged"]
-   │                     ^^^^^^^
-   │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#targets
+error[readme/io]: Failed to read README.md
 
 error[manifest/template/thumbnail/not-found]: This file does not exist.
   ┌─ typst.toml:8:12
@@ -59,6 +53,14 @@ error[manifest/template/thumbnail/not-found]: This file does not exist.
   │             ^^^^^^^^^^^^^
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
+
+error[manifest/tool/package-check/targets/duplicate]: duplicate compiler target `"paged"`
+   ┌─ typst.toml:13:20
+   │
+13 │ targets = ["paged", "paged"]
+   │                     ^^^^^^^
+   │
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#targets
 
 error[manifest/package/authors/missing]: Missing required field `package.authors`
   ┌─ typst.toml:1:0
@@ -83,8 +85,6 @@ error[manifest/package/license/missing]: Missing required field `package.license
   │ ^^^^^^^^^
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-metadata
-
-error[readme/io]: Failed to read README.md
 
 9 errors, 1[+1 allowed] warnings, and 1 note
 hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/main/docs/manifest.md#lints

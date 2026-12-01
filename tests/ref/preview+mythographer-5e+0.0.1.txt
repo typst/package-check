@@ -6,7 +6,7 @@
     │
     = hint: See https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files
 
-[overridable] warning[size/large]: This file is quite large (1MB).
+[overridable] warning[size/large]: This file is quite large (1mb).
   ┌─ assets/paper/toa.jpg:1:0
   │
 1 │ 
@@ -16,7 +16,7 @@
   = hint: See https://github.com/typst/packages/blob/main/docs/tips.md#what-to-commit-what-to-exclude
   = hint: See https://github.com/typst/packages/blob/main/docs/files.md#package-size
 
-[overridable] warning[size/large]: This file is quite large (1MB).
+[overridable] warning[size/large]: This file is quite large (1mb).
   ┌─ assets/paper/default.jpg:1:0
   │
 1 │ 

@@ -58,7 +58,6 @@ pub fn process_diagnostics(checks: &Checks, mut diags: Diagnostics) -> Output {
         });
 
         check_unused_lint_selectors(&mut diags, lints, matched);
-        diags.sort();
     }
 
     Output {

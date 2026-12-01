@@ -86,12 +86,6 @@ impl SystemWorld {
         &self.files.loader().root
     }
 
-    /// Lookup a source file by id.
-    #[track_caller]
-    pub fn lookup(&self, id: FileId) -> FileResult<Source> {
-        self.source(id)
-    }
-
     pub fn virtual_source(
         &self,
         id: FileId,
@@ -108,21 +102,12 @@ impl SystemWorld {
         sources.get(&id).map(|virt| virt.line_shift).unwrap_or(0)
     }
 
-    pub fn package_spec(&self) -> Option<&PackageSpec> {
-        self.files.loader().package_spec.as_ref()
+    pub fn workspace(&self) -> &Workspace {
+        &self.files.loader().workspace
     }
 
-    /// Returns all loaded sources are inside [`VirtualRoot::Project`].
-    pub fn project_sources(&mut self) -> Vec<Source> {
-        // Collect into `Vec` so we don't hold a lock over `slots`.
-        let (_, ids) = self.files.dependencies();
-        let ids = ids
-            .filter(|id| id.root() == &VirtualRoot::Project)
-            .collect::<Vec<_>>();
-
-        ids.into_iter()
-            .filter_map(|id| self.source(id).ok())
-            .collect()
+    pub fn package_spec(&self) -> Option<&PackageSpec> {
+        self.files.loader().package_spec.as_ref()
     }
 }
 
@@ -262,16 +247,6 @@ impl WorldRoot {
         match self {
             WorldRoot::Package(path) => path,
             WorldRoot::Template { template, .. } => template,
-        }
-    }
-
-    /// Returns the relative template dir.
-    pub fn relative_template_dir(&self) -> Option<&Path> {
-        match self {
-            WorldRoot::Package(_) => None,
-            WorldRoot::Template { package, template } => {
-                Some(template.path().strip_prefix(package.path()).unwrap())
-            }
         }
     }
 }
