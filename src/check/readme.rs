@@ -2,30 +2,58 @@ use std::io::Cursor;
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use comrak::nodes::{LineColumn, NodeList, NodeValue as MdNode, Sourcepos};
+use comrak::nodes::{Ast as MdAst, LineColumn, NodeList, NodeValue as MdNode, Sourcepos};
 use html5ever::tendril::TendrilSink;
 use regex::Regex;
-use typst::foundations::Bytes;
-use typst::syntax::{FileId, RootedPath, VirtualPath};
+use typst::diag::SourceDiagnostic;
+use typst::syntax::{
+    FileId, Lines, RangeMapper, RootedPath, Source, SyntaxKind, SyntaxMode, SyntaxNode, VirtualPath,
+};
+use typst_kit::files::FsRoot;
 use url::Url;
 
 use crate::check::codes::Code;
+use crate::check::compile::{self, Compile};
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
+use crate::check::manifest::Manifest;
 use crate::check::path::PackagePath;
 use crate::check::{Diagnostics, imports, kebab_case};
-use crate::world::SystemWorld;
+use crate::world::{ExampleWorld, SystemWorld};
 
-#[derive(Default)]
 pub struct Readme {
     pub text: String,
     pub linked_files: Vec<PackagePath>,
+    pub examples: Vec<Example>,
 }
 
-pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
+/// A code block in the readme with `typ` or `typst` as the language, or that
+/// has no language specified and is inferred to be a Typst example.
+pub struct Example {
+    pub action: ExampleAction,
+    pub mode: SyntaxMode,
+    /// Whether there was no language tag specified on the code block, and the
+    /// block was inferred to be Typst markup.
+    pub inferred: bool,
+    /// The range of lines inside the readme.
+    pub line_ranges: Vec<Range<usize>>,
+    pub text: String,
+}
+
+#[derive(Default, Copy, Clone, Eq, PartialEq)]
+pub enum ExampleAction {
+    /// If a code block has no attributes specified, assume it should compile.
+    #[default]
+    Compile,
+    /// An example with the `no-run` attribute.
+    NoRun,
+    /// An example with the `ignore` attribute.
+    Ignore,
+}
+
+pub fn check(diags: &mut Diagnostics, package_dir: &FsRoot) -> Option<Readme> {
     // check syntax, versions and kebab-case
     // warn on unsupported gfm features
-    let Ok(text) = std::fs::read_to_string(world.root().package_dir().path().join("README.md"))
-    else {
+    let Ok(text) = std::fs::read_to_string(package_dir.path().join("README.md")) else {
         Diagnostic::error(Code::ReadmeIo)
             .with_message("Failed to read README.md")
             .emit(diags);
@@ -58,6 +86,7 @@ pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
     let mut readme = Readme {
         text,
         linked_files: Vec::new(),
+        examples: Vec::new(),
     };
 
     for node in md_ast.descendants() {
@@ -81,13 +110,13 @@ pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
                     .with_docs_link(Docs::DOCS_GFM)
                     .emit(diags);
             }
-            // Basic Typst examples linting
+            // Typst examples linting
             MdNode::CodeBlock(code_block) => {
-                check_readme_code_block(world, diags, code_block, md_node.sourcepos);
+                check_readme_code_block(diags, &mut readme, code_block, md_node);
             }
             // Check if all links are valid.
             MdNode::Link(link) => {
-                check_readme_link_url(world, diags, &mut readme, md_node.sourcepos, &link.url);
+                check_readme_link_url(diags, package_dir, &mut readme, md_node, &link.url);
             }
             // Check all image URLs are valid and alt text is specified.
             MdNode::Image(link) => {
@@ -98,15 +127,15 @@ pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
                         alt.push_str(text);
                     }
                 }
-                check_image_alternative_description(diags, &readme, md_node.sourcepos, &alt);
+                check_image_alternative_description(diags, &readme, md_node, &alt);
 
-                check_readme_link_url(world, diags, &mut readme, md_node.sourcepos, &link.url);
+                check_readme_link_url(diags, package_dir, &mut readme, md_node, &link.url);
             }
             MdNode::HtmlBlock(html) => {
-                check_readme_html(world, diags, &mut readme, md_node.sourcepos, &html.literal);
+                check_readme_html(diags, package_dir, &mut readme, md_node, &html.literal);
             }
             MdNode::HtmlInline(html) => {
-                check_readme_html(world, diags, &mut readme, md_node.sourcepos, html);
+                check_readme_html(diags, package_dir, &mut readme, md_node, html);
             }
             _ => (),
         }
@@ -115,53 +144,163 @@ pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
     Some(readme)
 }
 
-fn check_readme_code_block(
-    world: &SystemWorld,
+pub fn check_example(
     diags: &mut Diagnostics,
-    code_block: &comrak::nodes::NodeCodeBlock,
-    sourcepos: Sourcepos,
+    manifest: &Manifest,
+    world: &SystemWorld,
+    example: &Example,
 ) {
-    let lang = code_block.info.to_lowercase();
-    if !lang.is_empty() && lang != "typ" && lang != "typst" {
+    if example.action == ExampleAction::Ignore {
         return;
     }
 
-    // It is important to create a fake ID for each markdown code block. This
-    // allows having multiple sources with the same file path, since the README
-    // can contain multiple Typst example blocks.
-    let readme_code_block_id = FileId::unique(RootedPath::new(
-        typst::syntax::VirtualRoot::Project,
-        VirtualPath::new("README.md").unwrap(),
-    ));
-    let source = world
-        .virtual_source(
-            readme_code_block_id,
-            Bytes::from_string(code_block.literal.clone()),
-            sourcepos.start.line,
-        )
-        .unwrap();
-    let (errors, warnings) = source.root().errors_and_warnings();
-    for err in errors.into_iter().chain(warnings) {
-        Diagnostic::warn(Code::ReadmeSyntax)
-            .with_message(format!(
-                "Syntax error in README.\n\n  {}\n\n\
-                 If this code block is not supposed to be parsed as a Typst source, \
-                 please explicitely specify another language.",
-                err.message
-            ))
-            .with_label(Label::for_span(world, err.span))
-            .emit(diags);
-    }
+    let readme_id = readme_file_id();
+    let mut root = match example.mode {
+        SyntaxMode::Markup => typst::syntax::parse(&example.text),
+        SyntaxMode::Math => typst::syntax::parse_math(&example.text),
+        SyntaxMode::Code => typst::syntax::parse_code(&example.text),
+    };
+
+    // Create a range mapped source.
+    let ranges = example.line_ranges.iter().cloned();
+    let mapper = RangeMapper::new(ranges).expect("invalid mapped range");
+    root.synthesize_mapped(readme_id, &mapper)
+        .expect("invalid mapped range");
+
+    // HACK: `typst_eval::eval()` currently assumes markup as the root node, so
+    // we wrap math and code nodes into a markup node.
+    root = match example.mode {
+        SyntaxMode::Markup => root,
+        SyntaxMode::Math => SyntaxNode::inner(SyntaxKind::Markup, vec![root]),
+        SyntaxMode::Code => SyntaxNode::inner(
+            SyntaxKind::Markup,
+            // HACK: `SyntaxKind::Code` doesn't cast to an expression, so we
+            // need to wrap it in an additional node that is.
+            vec![SyntaxNode::inner(SyntaxKind::CodeBlock, vec![root])],
+        ),
+    };
+
+    let source = Source::with_root(readme_id, example.text.clone(), root);
 
     kebab_case::check_ast(diags, world, source.root(), true);
     imports::check_ast(diags, world, source.root());
+
+    let compile = Compile::ReadmeExample(example.mode, example.inferred);
+    if example.action == ExampleAction::NoRun {
+        // Only convert syntax errors if the example shouldn't be run, otherwise
+        // they will be returned in the compile output.
+        let (errors, warnings) = source.root().errors_and_warnings();
+        let iter = errors
+            .into_iter()
+            .chain(warnings)
+            .map(|diag| (SourceDiagnostic::from(diag), None));
+        diags.emit_many(
+            compile::convert_diagnostics(world, compile, iter).map(|diag| {
+                diag.with_hint(
+                    "This readme example was tagged `no-run`, in order \
+                     to also ignore syntax errors use `ignore`",
+                )
+            }),
+        );
+        return;
+    }
+
+    let world = ExampleWorld::new(world, source);
+    compile::check(diags, manifest, &world, compile);
+}
+
+fn check_readme_code_block(
+    diags: &mut Diagnostics,
+    readme: &mut Readme,
+    block: &comrak::nodes::NodeCodeBlock,
+    md_node: &MdAst,
+) {
+    // Only handle fenced code blocks; ignore indented ones.
+    if !(block.fenced && block.closed) {
+        return;
+    }
+
+    let info = block.info.to_ascii_lowercase();
+    let mut info = info.split_whitespace();
+
+    // Infer code blocks without a language to be Typst markup.
+    let lang = info.next();
+    let inferred = lang.is_none();
+    let mode = match lang {
+        Some("typ" | "typst") | None => SyntaxMode::Markup,
+        Some("typm") => SyntaxMode::Math,
+        Some("typc") => SyntaxMode::Code,
+        // Ignore code blocks with other languages.
+        Some(_) => return,
+    };
+
+    // Parse attributes
+    let mut action = None;
+    let info_pos = {
+        let start = md_node
+            .sourcepos
+            .start
+            .column_add(block.fence_length as isize);
+        // `comrak` uses 1-based end-inclusive indices.
+        let end = start.column_add(block.info.len() as isize - 1);
+        Sourcepos { start, end }
+    };
+    for info in info {
+        let attr = match info {
+            "no-run" => ExampleAction::NoRun,
+            "ignore" => ExampleAction::Ignore,
+            _ => {
+                Diagnostic::error(Code::ReadmeExampleAttributeUnknown)
+                    .with_message(format!("Unknown readme example attribute: `{info}`"))
+                    .with_hint("Available attributes are `no-run` and `ignore`")
+                    .with_docs_link(Docs::DOCS_README_EXAMPLES)
+                    .with_label(readme_label(readme, info_pos))
+                    .emit(diags);
+                break;
+            }
+        };
+        if action.is_some() {
+            Diagnostic::error(Code::ReadmeExampleAttributeMultiple)
+                .with_message("Readme example has multiple attributes")
+                .with_label(readme_label(readme, info_pos))
+                .with_hint("Only one attribute can be specified")
+                .with_docs_link(Docs::DOCS_README_EXAMPLES)
+                .emit(diags);
+            break;
+        }
+        action = Some(attr);
+    }
+
+    let file = Lines::new(&readme.text);
+    let line_ranges = (md_node.sourcepos.start.line..md_node.sourcepos.end.line - 1)
+        .zip(block.literal.split_inclusive('\n'))
+        .map(|(line_idx, literal_line)| {
+            let line_range = file.line_to_range(line_idx).expect("line to be present");
+            let file_line = &file.text()[line_range.clone()];
+            let Some(prefix) = file_line.strip_suffix(literal_line) else {
+                unreachable!(
+                    "literal line should be a suffix of the readme line:\n\
+                     {file_line:?}\n{literal_line:?}"
+                );
+            };
+            line_range.start + prefix.len()..line_range.end
+        })
+        .collect();
+
+    readme.examples.push(Example {
+        mode,
+        inferred,
+        action: action.unwrap_or(ExampleAction::Compile),
+        line_ranges,
+        text: block.literal.clone(),
+    });
 }
 
 fn check_readme_html(
-    world: &SystemWorld,
     diags: &mut Diagnostics,
+    package_dir: &FsRoot,
     readme: &mut Readme,
-    sourcepos: Sourcepos,
+    node: &MdAst,
     html: &str,
 ) {
     let parser = html5ever::parse_fragment(
@@ -181,14 +320,14 @@ fn check_readme_html(
         .read_from(&mut Cursor::new(html.as_bytes()))
         .expect("read_from only returns IO errors, which shouldn't happen for Cursor");
 
-    check_html_elems(world, diags, readme, sourcepos, &dom.document);
+    check_html_elems(diags, package_dir, readme, node, &dom.document);
 }
 
 fn check_html_elems(
-    world: &SystemWorld,
     diags: &mut Diagnostics,
+    package_dir: &FsRoot,
     readme: &mut Readme,
-    sourcepos: Sourcepos,
+    md_node: &MdAst,
     node: &markup5ever_rcdom::Node,
 ) {
     for child in node.children.borrow().iter() {
@@ -198,10 +337,10 @@ fn check_html_elems(
                 let attrs = attrs.borrow();
 
                 let alt = attr_value(&attrs, "alt").unwrap_or("");
-                check_image_alternative_description(diags, readme, sourcepos, alt);
+                check_image_alternative_description(diags, readme, md_node, alt);
 
                 if let Some(src) = attr_value(&attrs, "src") {
-                    check_readme_link_url(world, diags, readme, sourcepos, src);
+                    check_readme_link_url(diags, package_dir, readme, md_node, src);
                 }
             }
 
@@ -210,12 +349,12 @@ fn check_html_elems(
                 let attrs = attrs.borrow();
 
                 if let Some(href) = attr_value(&attrs, "href") {
-                    check_readme_link_url(world, diags, readme, sourcepos, href);
+                    check_readme_link_url(diags, package_dir, readme, md_node, href);
                 }
             }
         }
 
-        check_html_elems(world, diags, readme, sourcepos, child);
+        check_html_elems(diags, package_dir, readme, md_node, child);
     }
 
     fn attr_value<'a>(attrs: &'a [html5ever::Attribute], name: &str) -> Option<&'a str> {
@@ -225,10 +364,10 @@ fn check_html_elems(
 }
 
 fn check_readme_link_url(
-    world: &SystemWorld,
     diags: &mut Diagnostics,
+    package_dir: &FsRoot,
     readme: &mut Readme,
-    sourcepos: Sourcepos,
+    md_node: &MdAst,
     url_text: &str,
 ) {
     let url_text = url_text.trim();
@@ -241,7 +380,7 @@ fn check_readme_link_url(
 
     let url_error = match Url::parse(url_text) {
         Ok(url) => {
-            check_repo_file_url(diags, readme, sourcepos, url.as_str());
+            check_repo_file_url(diags, readme, md_node, url.as_str());
 
             return;
         }
@@ -251,7 +390,7 @@ fn check_readme_link_url(
     let invalid_url_error = || {
         Diagnostic::error(Code::ReadmeLinkInvalidUrl)
             .with_message(format!("Invalid url: `{url_text}`\n{url_error}"))
-            .with_label(readme_label(readme, sourcepos))
+            .with_label(readme_label(readme, md_node.sourcepos))
     };
 
     // The link couldn't be parsed as a URL, assume it's a local file.
@@ -275,13 +414,12 @@ fn check_readme_link_url(
     }
 
     // Check if the local file exists.
-    let path = match PackagePath::from_relative(world.root().package_dir(), absolute_path.as_ref())
-    {
+    let path = match PackagePath::from_relative(package_dir, absolute_path.as_ref()) {
         Ok(path) => path,
         Err(err) => {
             Diagnostic::error(Code::ReadmeLinkInvalidPath)
                 .with_message(format!("invalid readme link `{absolute_path}` ({err})"))
-                .with_label(readme_label(readme, sourcepos))
+                .with_label(readme_label(readme, md_node.sourcepos))
                 .emit(diags);
             return;
         }
@@ -298,7 +436,7 @@ fn check_readme_link_url(
                  because it couldn't be parsed as an URL ({url_error})"
             ))
             .with_docs_link(Docs::WHAT_TO_EXCLUDE)
-            .with_label(readme_label(readme, sourcepos))
+            .with_label(readme_label(readme, md_node.sourcepos))
             .emit(diags);
     }
 
@@ -307,7 +445,7 @@ fn check_readme_link_url(
 
 const DEFAULT_BRANCHES: [&str; 2] = ["main", "master"];
 
-fn check_repo_file_url(diags: &mut Diagnostics, readme: &Readme, sourcepos: Sourcepos, url: &str) {
+fn check_repo_file_url(diags: &mut Diagnostics, readme: &Readme, md_node: &MdAst, url: &str) {
     static GITHUB_URL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^https://github.com/([^/]+)/([^/]+)/(?:blob|tree)/([^/]+)/(.+)$").unwrap()
     });
@@ -376,14 +514,14 @@ fn check_repo_file_url(diags: &mut Diagnostics, readme: &Readme, sourcepos: Sour
              if the linked file is already present in the submitted package."
         ))
         .with_docs_link(Docs::DOCS_LINKING_RESOURCES)
-        .with_label(readme_label(readme, sourcepos))
+        .with_label(readme_label(readme, md_node.sourcepos))
         .emit(diags);
 }
 
 fn check_image_alternative_description(
     diags: &mut Diagnostics,
     readme: &Readme,
-    sourcepos: Sourcepos,
+    md_node: &MdAst,
     alt: &str,
 ) {
     // Don't use `\w` because that would also include Chinese or similar
@@ -400,7 +538,7 @@ fn check_image_alternative_description(
                  Please add a short description to make this image more accessible.",
             )
             .with_docs_link(Docs::DOCS_IMAGE_ALT)
-            .with_label(readme_label(readme, sourcepos))
+            .with_label(readme_label(readme, md_node.sourcepos))
             .emit(diags);
     } else if SINGLE_WORD.is_match(alt) || SINGLE_LETTER.is_match(alt) {
         Diagnostic::warn(Code::ReadmeImageInadequateAlt(alt.into()))
@@ -409,7 +547,7 @@ fn check_image_alternative_description(
                  Please add a short description to make this image more accessible."
             ))
             .with_docs_link(Docs::DOCS_IMAGE_ALT)
-            .with_label(readme_label(readme, sourcepos))
+            .with_label(readme_label(readme, md_node.sourcepos))
             .emit(diags);
     }
 }
@@ -420,13 +558,7 @@ fn readme_label(readme: &Readme, pos: Sourcepos) -> Label {
 
 fn sourcepos_to_range(readme: &Readme, pos: Sourcepos) -> Range<usize> {
     fn byte_offset(s: &str, pos: LineColumn) -> usize {
-        // `LineColumn` uses 1-indexed line numbers.
-        let line_offset = s
-            .split_inclusive('\n')
-            .take(pos.line - 1)
-            .map(str::len)
-            .sum::<usize>();
-
+        let line_offset = line_offset(s, pos);
         line_offset + pos.column
     }
 
@@ -436,6 +568,14 @@ fn sourcepos_to_range(readme: &Readme, pos: Sourcepos) -> Range<usize> {
     let end = byte_offset(&readme.text, pos.end);
 
     start..end
+}
+
+fn line_offset(s: &str, pos: LineColumn) -> usize {
+    // `LineColumn` uses 1-indexed line numbers.
+    s.split_inclusive('\n')
+        .take(pos.line - 1)
+        .map(str::len)
+        .sum::<usize>()
 }
 
 fn readme_file_id() -> FileId {
