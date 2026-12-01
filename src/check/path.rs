@@ -94,6 +94,18 @@ impl<T: AsRef<Path>> PackagePath<T> {
     }
 }
 
+impl<T: Ord> Ord for PackagePath<T> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.full_path.cmp(&other.full_path)
+    }
+}
+
+impl<T: Ord> PartialOrd for PackagePath<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

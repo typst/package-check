@@ -1,8 +1,15 @@
+use std::io;
+use std::ops::Range;
+use std::str::Utf8Error;
+
+use codespan_reporting::files::Files;
 use codespan_reporting::term;
 use termcolor::{Color, ColorSpec, WriteColor};
 use tracing::error;
-use typst::syntax::VirtualRoot;
-use typst::syntax::{FileId, Source};
+use typst::World;
+use typst::diag::FileError;
+use typst::syntax::FileId;
+use typst::syntax::{Lines, VirtualRoot};
 
 use crate::check::codes::{CodeType, Output, Overridable, SelectorType};
 use crate::check::diagnostics::{Diagnostic, Docs, Severity};
@@ -239,10 +246,10 @@ pub fn write_lints(mut w: impl WriteColor) -> std::io::Result<()> {
 type CodespanResult<T> = Result<T, CodespanError>;
 type CodespanError = codespan_reporting::files::Error;
 
-impl<'a> codespan_reporting::files::Files<'a> for SystemWorld {
+impl<'a> Files<'a> for SystemWorld {
     type FileId = FileId;
     type Name = String;
-    type Source = Source;
+    type Source = Lines<String>;
 
     fn name(&'a self, id: FileId) -> CodespanResult<Self::Name> {
         let vpath = id.vpath();
@@ -254,51 +261,56 @@ impl<'a> codespan_reporting::files::Files<'a> for SystemWorld {
     }
 
     fn source(&'a self, id: FileId) -> CodespanResult<Self::Source> {
-        match self.lookup(id) {
-            Ok(x) => Ok(x),
-            // Hack to be able to report errors on files that are not UTF-8. The
-            // error range should always be 0..0 for this to work.
-            Err(typst::diag::FileError::InvalidUtf8) => Ok(Source::new(id, String::new())),
-            Err(e) => Err(CodespanError::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                e,
-            ))),
-        }
+        lines(self, id)
     }
 
     fn line_index(&'a self, id: FileId, given: usize) -> CodespanResult<usize> {
-        let source = self.source(id)?;
-        source
-            .lines()
+        let lines = lines(self, id)?;
+        lines
             .byte_to_line(given)
             .map(|line| line + self.virtual_line_shift(id))
             .ok_or_else(|| CodespanError::IndexTooLarge {
                 given,
-                max: source.lines().len_bytes(),
+                max: lines.len_bytes(),
             })
     }
 
-    fn line_range(&'a self, id: FileId, given: usize) -> CodespanResult<std::ops::Range<usize>> {
-        let source = self.source(id)?;
+    fn line_range(&'a self, id: FileId, given: usize) -> CodespanResult<Range<usize>> {
+        let lines = lines(self, id)?;
         let given = given - self.virtual_line_shift(id);
-        source
-            .lines()
+        lines
             .line_to_range(given)
             .ok_or_else(|| CodespanError::LineTooLarge {
                 given,
-                max: source.lines().len_lines(),
+                max: lines.len_lines(),
             })
     }
 
     fn column_number(&'a self, id: FileId, _: usize, given: usize) -> CodespanResult<usize> {
-        let source = self.source(id)?;
-        source.lines().byte_to_column(given).ok_or_else(|| {
-            let max = source.lines().len_bytes();
+        let lines = lines(self, id)?;
+        lines.byte_to_column(given).ok_or_else(|| {
+            let max = lines.len_bytes();
             if given <= max {
                 CodespanError::InvalidCharBoundary { given }
             } else {
                 CodespanError::IndexTooLarge { given, max }
             }
         })
+    }
+}
+
+fn lines(world: &SystemWorld, id: FileId) -> CodespanResult<Lines<String>> {
+    let file = world.file(id).map_err(|err| match err {
+        FileError::NotFound(_) => CodespanError::FileMissing,
+        other => CodespanError::Io(io::Error::other(other)),
+    })?;
+
+    match file.lines() {
+        Ok(lines) => Ok(lines),
+        Err(Utf8Error { .. }) => {
+            // Hack to be able to report errors on files that are not UTF-8. The
+            // error range should always be 0..0 for this to work.
+            Ok(Lines::new(String::new()))
+        }
     }
 }

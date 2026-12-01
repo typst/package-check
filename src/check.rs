@@ -38,8 +38,6 @@ pub async fn all_checks(
         urls::check(&mut diags, &checks.manifest).await;
     }
 
-    diags.sort();
-
     Ok((checks, diags))
 }
 
@@ -64,27 +62,19 @@ pub fn offline_checks(
         }
     };
 
-    let (manifest, worlds) =
-        manifest::check(workspace, &package_dir, &mut diags, package_spec.as_ref())?;
-
-    let res = readme::check(workspace, &worlds.package, &mut diags);
-    let readme = diags.maybe_emit(res);
-
-    let files = files::check(&mut diags, &package_dir, &manifest, &readme);
+    // Collect and parse files.
+    let (manifest, worlds) = manifest::check(&mut diags, workspace, &package_dir, package_spec)?;
+    let readme = readme::check(&mut diags, &worlds.package);
+    let files = files::collect(&mut diags, &package_dir, &manifest);
 
     let mut worlds = worlds.map(|w| w.with_ignored(files.ignored.clone()));
 
     compile::check(&mut diags, &manifest, &worlds.package);
-    kebab_case::check_project(&mut worlds.package, &mut diags);
     if let Some(template_world) = &mut worlds.template {
         let mut template_diags = Diagnostics::default();
         compile::check(&mut template_diags, &manifest, template_world);
-        kebab_case::check_project(template_world, &mut template_diags);
 
-        let template_dir = template_world
-            .root()
-            .relative_template_dir()
-            .expect("template dir");
+        let template_dir = manifest.template_path().expect("template dir");
         diags.extend(template_diags, template_dir);
     }
 
@@ -95,10 +85,7 @@ pub fn offline_checks(
             .with_ignored(Ignored::empty())
     });
 
-    let res = imports::check(&mut diags, workspace, &worlds.package, &package_dir);
-    diags.maybe_emit(res);
-
-    diags.sort();
+    files::check(&mut diags, &worlds.package, &manifest, &readme, &files);
 
     let checks = Checks {
         worlds,

@@ -12,11 +12,8 @@ use url::Url;
 use crate::check::codes::Code;
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::check::path::PackagePath;
-use crate::workspace::Workspace;
-use crate::{
-    check::{Diagnostics, TryExt, imports, kebab_case},
-    world::SystemWorld,
-};
+use crate::check::{Diagnostics, imports, kebab_case};
+use crate::world::SystemWorld;
 
 #[derive(Default)]
 pub struct Readme {
@@ -24,15 +21,16 @@ pub struct Readme {
     pub linked_files: Vec<PackagePath>,
 }
 
-pub fn check(
-    workspace: &Workspace,
-    world: &SystemWorld,
-    diags: &mut Diagnostics,
-) -> crate::check::Result<Readme> {
+pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
     // check syntax, versions and kebab-case
     // warn on unsupported gfm features
-    let text = std::fs::read_to_string(world.root().package_dir().path().join("README.md"))
-        .error(Code::ReadmeIo, "Failed to read README.md")?;
+    let Ok(text) = std::fs::read_to_string(world.root().package_dir().path().join("README.md"))
+    else {
+        Diagnostic::error(Code::ReadmeIo)
+            .with_message("Failed to read README.md")
+            .emit(diags);
+        return None;
+    };
 
     let arena = comrak::Arena::new();
     let md_ast = comrak::parse_document(
@@ -85,7 +83,7 @@ pub fn check(
             }
             // Basic Typst examples linting
             MdNode::CodeBlock(code_block) => {
-                check_readme_code_block(workspace, world, diags, code_block, md_node.sourcepos);
+                check_readme_code_block(world, diags, code_block, md_node.sourcepos);
             }
             // Check if all links are valid.
             MdNode::Link(link) => {
@@ -114,11 +112,10 @@ pub fn check(
         }
     }
 
-    Ok(readme)
+    Some(readme)
 }
 
 fn check_readme_code_block(
-    workspace: &Workspace,
     world: &SystemWorld,
     diags: &mut Diagnostics,
     code_block: &comrak::nodes::NodeCodeBlock,
@@ -156,9 +153,8 @@ fn check_readme_code_block(
             .emit(diags);
     }
 
-    kebab_case::check_ast(world, diags, source.root(), true);
-
-    imports::check_source(diags, workspace, world, &source);
+    kebab_case::check_ast(diags, world, source.root(), true);
+    imports::check_ast(diags, world, source.root());
 }
 
 fn check_readme_html(

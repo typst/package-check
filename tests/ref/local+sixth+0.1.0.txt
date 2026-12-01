@@ -6,6 +6,12 @@
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files
 
+warning[unused/lint/override]: This lint does not need to be allowed
+   ┌─ typst.toml:19:0
+   │
+19 │ "manifest/package/description/typst" = { allow = true }
+   │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 [overridable] warning[src/kebab-case]: `UPPER-KEBAB-CASE_` is not in kebab-case
    ┌─ lib.typ:13:5
    │
@@ -62,11 +68,13 @@
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files
 
-warning[unused/lint/override]: This lint does not need to be allowed
-   ┌─ typst.toml:19:0
+error[manifest/template/thumbnail/not-found]: This file does not exist.
+   ┌─ typst.toml:10:12
    │
-19 │ "manifest/package/description/typst" = { allow = true }
-   │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+10 │ thumbnail = "missing.png"
+   │             ^^^^^^^^^^^^^
+   │
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
 
 error[manifest/tool/package-check/targets/empty]: The `targets` list must be non-empty
    ┌─ typst.toml:16:10
@@ -75,14 +83,6 @@ error[manifest/tool/package-check/targets/empty]: The `targets` list must be non
    │           ^^
    │
    = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#targets
-
-error[manifest/template/thumbnail/not-found]: This file does not exist.
-   ┌─ typst.toml:10:12
-   │
-10 │ thumbnail = "missing.png"
-   │             ^^^^^^^^^^^^^
-   │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
 
 2 errors, 8[+1 allowed] warnings, and 0 notes
 hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/main/docs/manifest.md#lints
