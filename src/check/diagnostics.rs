@@ -1,13 +1,12 @@
 use std::fmt::Write as _;
-use std::path::Path;
 use std::range::Range;
 
-use typst::WorldExt;
-use typst::syntax::{DiagSpan, FileId, RootedPath, VirtualPath, VirtualRoot};
+use typst::syntax::{DiagSpan, FileId, RootedPath, VirtualRoot};
+use typst::{World, WorldExt};
 
 use crate::check::codes::Code;
+use crate::check::path::PackagePath;
 use crate::check::toml::{TomlKey, TomlPath};
-use crate::world::SystemWorld;
 
 pub type Result<T> = std::result::Result<T, Diagnostic>;
 
@@ -127,15 +126,15 @@ impl Diagnostics {
         split_off
     }
 
-    pub fn extend(&mut self, mut other: Self, dir_prefix: &Path) {
+    pub fn extend(&mut self, mut other: Self, dir_prefix: &PackagePath) {
         let fix_labels = |diag: &mut Diagnostic| {
             if let Some(label) = &mut diag.label
-                && let Some(path) = dir_prefix
-                    .to_str()
-                    .and_then(|dir_prefix| VirtualPath::new(dir_prefix).ok())
-                    .and_then(|dir| dir.join(label.file.vpath().get_without_slash()).ok())
                 && *label.file.root() == VirtualRoot::Project
             {
+                let path = dir_prefix
+                    .virtual_path()
+                    .join(label.file.vpath().get_without_slash())
+                    .expect("joining two virutal paths shouldn't fail");
                 label.file = FileId::new(RootedPath::new(VirtualRoot::Project, path))
             }
         };
@@ -148,13 +147,6 @@ impl Diagnostics {
 
         other.notes.iter_mut().for_each(fix_labels);
         self.notes.extend(other.notes);
-    }
-
-    /// Sort diagnostics.
-    pub fn sort(&mut self) {
-        self.errors.sort();
-        self.warnings.sort();
-        self.notes.sort();
     }
 
     pub fn errors(&self) -> &[Diagnostic] {
@@ -287,22 +279,6 @@ impl Diagnostic {
     }
 }
 
-impl std::cmp::Ord for Diagnostic {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.severity
-            .cmp(&other.severity)
-            .then_with(|| self.label.cmp(&other.label))
-            .then_with(|| self.code.ty().cmp(&other.code.ty()))
-            .then_with(|| self.message.cmp(&other.message))
-    }
-}
-
-impl std::cmp::PartialOrd for Diagnostic {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 impl From<&Diagnostic> for codespan_reporting::diagnostic::Diagnostic<FileId> {
     fn from(diag: &Diagnostic) -> Self {
         codespan_reporting::diagnostic::Diagnostic {
@@ -376,41 +352,9 @@ impl Label {
     }
 
     /// Create a label for a span.
-    pub fn for_span(world: &SystemWorld, span: impl Into<DiagSpan>) -> Option<Self> {
+    pub fn for_span(world: &impl World, span: impl Into<DiagSpan>) -> Option<Self> {
         let span = span.into();
         Some(Label::new(span.id()?, world.range(span)?))
-    }
-}
-
-impl std::cmp::Ord for Label {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        PrioritizedFile::from(&self.file)
-            .cmp(&PrioritizedFile::from(&other.file))
-            .then_with(|| self.range.start.cmp(&other.range.start))
-    }
-}
-
-impl std::cmp::PartialOrd for Label {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-/// Prioritize diagnostics regarding the manifest and readme.
-#[derive(Clone, Eq, PartialEq, Ord, PartialOrd)]
-enum PrioritizedFile<'a> {
-    Manifest,
-    Readme,
-    Other(&'a str),
-}
-
-impl<'a> From<&'a FileId> for PrioritizedFile<'a> {
-    fn from(id: &'a FileId) -> Self {
-        match id.vpath().get_without_slash() {
-            "typst.toml" => Self::Manifest,
-            "README.md" => Self::Readme,
-            path => Self::Other(path),
-        }
     }
 }
 
