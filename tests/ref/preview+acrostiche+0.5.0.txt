@@ -6,5 +6,51 @@
    │
    = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description
 
-0 errors, 1 warning, and 0 notes
+error[readme/example/error]: Readme example error:
+cannot add string and type
+   ┌─ @preview/acrostiche:0.5.0/acrostiche.typ:95:14
+   │
+95 │         panic("Definitions should be a string, an array, or a dictionary. Definition of "+acr+ " is of type: "+type(defs))
+   │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │
+   = hint: This code block was inferred to be Typst markup because no language tag was specified.
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+unknown variable: init-acronyms
+   ┌─ README.md:47:1
+   │
+47 │ #init-acronyms((
+   │  ^^^^^^^^^^^^^
+   │
+   = hint: if you meant to use subtraction, try adding spaces around the minus sign: `init - acronyms`
+   = hint: This code block was inferred to be Typst markup because no language tag was specified.
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+unknown variable: init-acronyms
+   ┌─ README.md:32:1
+   │
+32 │ #init-acronyms((
+   │  ^^^^^^^^^^^^^
+   │
+   = hint: if you meant to use subtraction, try adding spaces around the minus sign: `init - acronyms`
+   = hint: This code block was inferred to be Typst markup because no language tag was specified.
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+cannot add string and type
+   ┌─ @preview/acrostiche:0.5.0/acrostiche.typ:95:14
+   │
+95 │         panic("Definitions should be a string, an array, or a dictionary. Definition of "+acr+ " is of type: "+type(defs))
+   │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │
+   = hint: This code block was inferred to be Typst markup because no language tag was specified.
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+4 errors, 1 warning, and 0 notes
 

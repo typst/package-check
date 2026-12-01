@@ -68,6 +68,75 @@ warning[unused/lint/override]: This lint does not need to be allowed
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files
 
+error[readme/example/error]: Readme math example error:
+missing argument: lower
+   ┌─ README.md:79:2
+   │
+79 │   binom(1)
+   │   ^^^^^^^^
+   │
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme code example error:
+cannot add integer and boolean
+   ┌─ README.md:74:1
+   │
+74 │ >2 + false
+   │  ^^^^^^^^^
+   │
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+unknown variable: unknown-function
+   ┌─ README.md:68:3
+   │
+68 │     #unknown-function()
+   │      ^^^^^^^^^^^^^^^^
+   │
+   = hint: if you meant to use subtraction, try adding spaces around the minus sign: `unknown - function`
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+invalid number suffix: `lalalalala`
+   ┌─ README.md:62:15
+   │
+62 │ >     #let a = 9lalalalala
+   │                ^^^^^^^^^^^
+   │
+   = hint: This readme example was tagged `no-run`, in order to also ignore syntax errors use `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+unclosed delimiter
+   ┌─ README.md:56:11
+   │
+56 │   #unclosed(
+   │            ^
+   │
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/attribute/unknown]: Unknown readme example attribute: `alskdfjlksadj`
+   ┌─ README.md:47:3
+   │
+47 │ ```typ alskdfjlksadj
+   │    ^^^^^^^^^^^^^^^^^
+   │
+   = hint: Available attributes are `no-run` and `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
+error[readme/example/attribute/multiple]: Readme example has multiple attributes
+   ┌─ README.md:43:3
+   │
+43 │ ```typ no-run ignore
+   │    ^^^^^^^^^^^^^^^^^
+   │
+   = hint: Only one attribute can be specified
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
 error[manifest/template/thumbnail/not-found]: This file does not exist.
    ┌─ typst.toml:10:12
    │
@@ -84,6 +153,6 @@ error[manifest/tool/package-check/targets/empty]: The `targets` list must be non
    │
    = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#targets
 
-2 errors, 8[+1 allowed] warnings, and 0 notes
+9 errors, 8[+1 allowed] warnings, and 0 notes
 hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/main/docs/manifest.md#lints
 

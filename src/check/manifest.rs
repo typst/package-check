@@ -17,6 +17,7 @@ use typst_kit::files::FsRoot;
 
 use crate::check::codes::{Code, CodeType, SelectorType};
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
+use crate::check::files::Files;
 use crate::check::kebab_case::is_lower_kebab_case;
 use crate::check::path::PackagePath;
 use crate::check::toml::{self, Spanned, TableLikeParser, TableParser, ValueParser};
@@ -30,6 +31,60 @@ pub struct Worlds {
 }
 
 impl Worlds {
+    pub fn new(
+        workspace: &Workspace,
+        package_dir: &FsRoot,
+        manifest: &Manifest,
+        files: &Files,
+    ) -> Self {
+        let features = (manifest.package_check.as_ref())
+            .and_then(|p| p.targets.as_ref())
+            .map(|targets| {
+                targets
+                    .iter()
+                    .filter_map(|t| match t.val {
+                        Target::Paged => None,
+                        Target::Html => Some(Feature::Html),
+                        Target::Bundle => Some(Feature::Bundle),
+                    })
+                    .collect::<Features>()
+            })
+            .unwrap_or_default();
+
+        let package = SystemWorld::new(
+            manifest.package.entrypoint.val.clone(),
+            workspace.clone(),
+            WorldRoot::Package(package_dir.clone()),
+            features.clone(),
+            manifest.spec.clone(),
+            manifest.package.exclude.val.clone(),
+            files.ignored.clone(),
+        );
+
+        let template = manifest.template.as_ref().and_then(|template| {
+            let package_spec = manifest.spec.clone()?;
+            let template_dir = template.path.as_ref()?;
+            let main = template.entrypoint.as_ref()?;
+
+            let root = WorldRoot::Template {
+                package: package_dir.clone(),
+                template: FsRoot::new(template_dir.full().to_owned()),
+            };
+
+            Some(SystemWorld::new(
+                main.val.clone(),
+                workspace.clone(),
+                root,
+                features,
+                Some(package_spec),
+                manifest.package.exclude.val.clone(),
+                files.ignored.clone(),
+            ))
+        });
+
+        Worlds { package, template }
+    }
+
     pub fn map<F>(self, mut f: F) -> Self
     where
         F: FnMut(SystemWorld) -> SystemWorld,
@@ -44,6 +99,7 @@ impl Worlds {
 /// A partially parsed manifest with spanned fields.
 #[derive(Debug, Clone)]
 pub struct Manifest {
+    pub spec: Option<PackageSpec>,
     pub package: Spanned<Package>,
     #[allow(unused)]
     pub template: Option<Spanned<Template>>,
@@ -111,10 +167,9 @@ pub enum Selector {
 
 pub fn check(
     diags: &mut Diagnostics,
-    workspace: &Workspace,
     package_dir: &FsRoot,
     package_spec: Option<PackageSpec>,
-) -> Result<(Manifest, Worlds)> {
+) -> Result<Manifest> {
     let manifest_path = package_dir.path().join("typst.toml");
     debug!("Reading manifest at {}", &manifest_path.display());
     let manifest_contents = std::fs::read_to_string(&manifest_path).map_err(|err| {
@@ -184,7 +239,7 @@ pub fn check(
         repository,
     });
 
-    let package_spec = package_spec.or_else(|| {
+    let spec = package_spec.or_else(|| {
         let name = package.name.as_ref()?;
         let version = package.version.as_ref()?;
         Some(PackageSpec {
@@ -194,50 +249,12 @@ pub fn check(
         })
     });
 
-    let world = SystemWorld::new(
-        package.entrypoint.val.clone(),
-        workspace.clone(),
-        WorldRoot::Package(package_dir.clone()),
-        target_features(package_check.as_deref()),
-        package_spec.clone(),
-        package.exclude.val.clone(),
-    );
-
-    let template_world = world_for_template(
-        workspace,
-        package_dir.clone(),
-        package_spec,
-        &package,
-        &template,
-        &package_check,
-    );
-
-    let manifest = Manifest {
+    Ok(Manifest {
+        spec,
         package,
         template,
         package_check,
-    };
-    let worlds = Worlds {
-        package: world,
-        template: template_world,
-    };
-    Ok((manifest, worlds))
-}
-
-fn target_features(package_check: Option<&PackageCheck>) -> Features {
-    package_check
-        .and_then(|p| p.targets.as_ref())
-        .map(|targets| {
-            targets
-                .iter()
-                .filter_map(|t| match t.val {
-                    Target::Paged => None,
-                    Target::Html => Some(Feature::Html),
-                    Target::Bundle => Some(Feature::Bundle),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    })
 }
 
 fn check_name(
@@ -721,36 +738,6 @@ fn check_template(manifest: &mut toml::File, package_dir: &FsRoot) -> Option<Spa
         entrypoint,
         thumbnail,
     }))
-}
-
-fn world_for_template(
-    workspace: &Workspace,
-    package_dir: FsRoot,
-    package_spec: Option<PackageSpec>,
-    package: &Spanned<Package>,
-    template: &Option<Spanned<Template>>,
-    package_check: &Option<Spanned<PackageCheck>>,
-) -> Option<SystemWorld> {
-    let package_spec = package_spec?;
-    let template = template.as_ref()?;
-    let template_dir = template.path.as_ref()?;
-    let main = template.entrypoint.as_ref()?;
-
-    let root = WorldRoot::Template {
-        package: package_dir,
-        template: FsRoot::new(template_dir.full().to_owned()),
-    };
-
-    let world = SystemWorld::new(
-        main.val.clone(),
-        workspace.clone(),
-        root,
-        target_features(package_check.as_deref()),
-        Some(package_spec),
-        package.exclude.val.clone(),
-    );
-
-    Some(world)
 }
 
 fn check_thumbnail(diags: &mut Diagnostics, template: &Spanned<Template>) {

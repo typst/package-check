@@ -14,6 +14,16 @@
    │
    = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description
 
+error[readme/example/error]: Readme example error:
+file not found (searched at tests/packages/packages/preview/alexandria/0.1.1/bibliography.bib)
+   ┌─ README.md:14:51
+   │
+14 │ #show: alexandria(prefix: "x-", read: path => read(path))
+   │                                                    ^^^^
+   │
+   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+
 error[readme/image/missing-alt]: Missing alternative description for image. Please add a short description to make this image more accessible.
    ┌─ README.md:25:0
    │  
@@ -25,5 +35,5 @@ error[readme/image/missing-alt]: Missing alternative description for image. Plea
    │  
    = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#alternative-descriptions-for-images
 
-1 error, 2 warnings, and 0 notes
+2 errors, 2 warnings, and 0 notes
 
