@@ -261,7 +261,7 @@ pub fn lints_help() {
 }
 
 pub async fn run_action() {
-    let packages_repo = PackagesRepo::new(
+    let packages_repo = PackagesRepo::open(
         std::env::var("PACKAGES_DIR")
             .unwrap_or_else(|_| require_env_var("GITHUB_WORKSPACE"))
             .into(),
