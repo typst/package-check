@@ -261,7 +261,7 @@ pub fn lints_help() {
 }
 
 pub async fn run_action() {
-    let packages_repo = PackagesRepo::new(
+    let packages_repo = PackagesRepo::open(
         std::env::var("PACKAGES_DIR")
             .or_else(|_| std::env::var("GITHUB_WORKSPACE"))
             .expect("PACKAGES_DIR is not set.")
