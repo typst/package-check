@@ -1,17 +1,20 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use termcolor::ColorChoice;
+use tracing_subscriber::EnvFilter;
 use typst::ecow::EcoString;
 use typst::syntax::package::{PackageSpec, PackageVersion};
 use typst_package_check::check;
 use typst_package_check::check::codes::process_diagnostics;
 use typst_package_check::cli::{self, Show};
 use typst_package_check::workspace::{System, Workspace};
+
+mod prepare;
 
 #[derive(Debug)]
 struct Snapshot {
@@ -22,12 +25,12 @@ struct Snapshot {
 impl Snapshot {
     fn output_path(&self) -> PathBuf {
         let file_name = spec_to_snapshot_name(&self.spec);
-        PathBuf::from_iter(["tests", "out", &file_name])
+        Path::new("tests/out").join(file_name)
     }
 
     fn ref_path(&self) -> PathBuf {
         let file_name = spec_to_snapshot_name(&self.spec);
-        PathBuf::from_iter(["tests", "ref", &file_name])
+        Path::new("tests/ref").join(file_name)
     }
 }
 
@@ -57,12 +60,17 @@ enum Update {
 }
 
 fn main() -> anyhow::Result<ExitCode> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::from_default_env())
+        .init();
+
     // Make all paths relative to the workspace. That's nicer for IDEs when
     // clicking on paths printed to the terminal.
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     std::env::set_current_dir(workspace_dir).unwrap();
 
-    prepare()?;
+    std::fs::create_dir_all("tests/out").context("creating output directory")?;
+    prepare::packages().context("preparing packages")?;
 
     let args = Args::parse();
 
@@ -136,19 +144,6 @@ fn main() -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::SUCCESS
     })
-}
-
-fn prepare() -> anyhow::Result<()> {
-    // Make sure the `out` directory exists.
-    std::fs::create_dir_all("tests/out").context("creating `out` directory")?;
-
-    // Make sure we have the package that should be tested available.
-    Command::new("./prepare")
-        .current_dir("tests")
-        .output()
-        .context("preparing packages")?;
-
-    Ok(())
 }
 
 enum TestResult {

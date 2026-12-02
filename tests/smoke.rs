@@ -1,6 +1,10 @@
 use std::fmt::{Debug, Display, Formatter};
 use std::process::{Command, Output};
 
+use anyhow::Context;
+
+mod prepare;
+
 #[test]
 fn version() {
     exec().arg("version").must_succeed();
@@ -24,11 +28,7 @@ fn typst_check_with_path() {
 
 #[test]
 fn typst_check_with_spec() {
-    // Make sure we have the package that should be tested available.
-    Command::new("./prepare")
-        .current_dir("tests")
-        .output()
-        .unwrap();
+    prepare::packages().context("preparing packages").unwrap();
 
     exec()
         .check()
