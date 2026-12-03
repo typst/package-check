@@ -359,8 +359,9 @@ codes! {
     FilesFonts = "files/fonts"
 
     ReadmeIo = "readme/io"
-    // TODO: https://github.com/typst/package-check/issues/56
-    ReadmeSyntax = "readme/syntax"
+    ReadmeExampleError = "readme/example/error"
+    ReadmeExampleAttributeUnknown = "readme/example/attribute/unknown"
+    ReadmeExampleAttributeMultiple = "readme/example/attribute/multiple"
     // TODO: Add support
     ReadmeUnsupportedExtensionAlert = "readme/unsupported-extension/alert"
     ReadmeUnsupportedExtensionTasklist = "readme/unsupported-extension/tasklist"
@@ -412,6 +413,7 @@ codes! {
     ReadmeImageInadequateAlt = "readme/image/inadequate-alt"
     ImportOutdatedDependency = "import/outdated/dependency"
     CompileWarning = "compile/warning"
+    ReadmeExampleWarning = "readme/example/warning"
 }
 
 impl std::fmt::Display for CodeType {

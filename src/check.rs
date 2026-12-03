@@ -1,6 +1,7 @@
 use crate::check::codes::Code;
+use crate::check::compile::Compile;
 use crate::check::diagnostics::Diagnostic;
-use crate::check::files::{Files, Ignored};
+use crate::check::files::Files;
 use crate::check::manifest::{Manifest, Worlds};
 use crate::check::readme::Readme;
 use crate::workspace::{SpecOrPath, Workspace};
@@ -63,27 +64,26 @@ pub fn offline_checks(
     };
 
     // Collect and parse files.
-    let (manifest, worlds) = manifest::check(&mut diags, workspace, &package_dir, package_spec)?;
-    let readme = readme::check(&mut diags, &worlds.package);
+    let manifest = manifest::check(&mut diags, &package_dir, package_spec)?;
+    let readme = readme::check(&mut diags, &package_dir);
     let files = files::collect(&mut diags, &package_dir, &manifest);
+    let worlds = Worlds::new(workspace, &package_dir, &manifest, &files);
 
-    let mut worlds = worlds.map(|w| w.with_ignored(files.ignored.clone()));
-
-    compile::check(&mut diags, &manifest, &worlds.package);
-    if let Some(template_world) = &mut worlds.template {
+    // Compile package, template, and examples.
+    compile::check(&mut diags, &manifest, &worlds.package, Compile::Entrypoint);
+    if let Some(world) = &worlds.template {
         let mut template_diags = Diagnostics::default();
-        compile::check(&mut template_diags, &manifest, template_world);
+        compile::check(&mut template_diags, &manifest, world, Compile::Entrypoint);
 
         let template_dir = manifest.template_path().expect("template dir");
         diags.extend(template_diags, template_dir);
     }
+    for example in readme.iter().flat_map(|r| r.examples.iter()) {
+        readme::check_example(&mut diags, &manifest, &worlds.package, example);
+    }
 
-    // Clear the exclude, so reading excluded files doesn't error. Otherwise
-    // checking or later on reading some files to report diagnostics might fail.
-    let worlds = worlds.map(|w| {
-        w.with_exclude(Exclude::empty())
-            .with_ignored(Ignored::empty())
-    });
+    // Clear the exclude, so reading excluded/ignored files doesn't error.
+    let worlds = worlds.map(|w| w.with_empty_exclude_and_ignore());
 
     files::check(&mut diags, &worlds.package, &manifest, &readme, &files);
 

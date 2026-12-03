@@ -1,3 +1,23 @@
+error[readme/example/error]: Readme example error:
+failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
+  ┌─ @preview/luzid-checkbox:0.2.0/luzid-checkbox.typ:7:9
+  │
+7 │   import "@preview/valkyrie:0.2.2" as z
+  │          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
+
+error[readme/example/error]: Readme example error:
+failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
+  ┌─ @preview/luzid-checkbox:0.2.0/luzid-checkbox.typ:7:9
+  │
+7 │   import "@preview/valkyrie:0.2.2" as z
+  │          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
+
 error[readme/link/file-not-found]: Linked file not found: `/example/example.2.png`.
 
 Make sure to commit all linked files and possibly add them to the `exclude` list.
@@ -7,7 +27,7 @@ Make sure to commit all linked files and possibly add them to the `exclude` list
    │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │
    = hint: The link `example/example.2.png` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
-   = hint: See https://github.com/typst/packages/blob/main/docs/tips.md#what-to-commit-what-to-exclude
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/tips.md#what-to-commit-what-to-exclude
 
 error[readme/link/file-not-found]: Linked file not found: `/example/example.1.png`.
 
@@ -18,7 +38,7 @@ Make sure to commit all linked files and possibly add them to the `exclude` list
    │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │
    = hint: The link `example/example.1.png` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
-   = hint: See https://github.com/typst/packages/blob/main/docs/tips.md#what-to-commit-what-to-exclude
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/tips.md#what-to-commit-what-to-exclude
 
-2 errors, 0 warnings, and 0 notes
+4 errors, 0 warnings, and 0 notes
 

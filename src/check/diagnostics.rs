@@ -361,27 +361,42 @@ impl Label {
 /// Having this as a struct, not a module, is more convenient for auto-imports.
 pub struct Docs;
 
-#[rustfmt::skip]
-impl Docs {
-    pub const MANIFEST: &str = "https://github.com/typst/packages/blob/main/docs/manifest.md";
-    pub const PACKAGE: &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#package-metadata";
-    pub const NAMING_RULES: &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#naming-rules";
-    pub const DESCRIPTION: &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description";
-    pub const TEMPLATE: &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#templates";
-    pub const THIRD_PARTY_META:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#third-party-metadata";
-    pub const WHAT_TO_EXCLUDE: &str = "https://github.com/typst/packages/blob/main/docs/tips.md#what-to-commit-what-to-exclude";
-    pub const SPEC_IMPORTS: &str = "https://github.com/typst/packages/blob/main/docs/typst.md#use-package-specifications-in-imports";
-    pub const CODE_STYLE: &str = "https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files";
-    pub const LICENSE: &str = "https://github.com/typst/packages/blob/main/docs/licensing.md";
-    pub const DOCS: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md";
-    pub const DOCS_LINKING_RESOURCES: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#linking-resources";
-    pub const DOCS_IMAGE_ALT: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#alternative-descriptions-for-images";
-    pub const DOCS_GFM: &str = "https://github.com/typst/packages/blob/main/docs/documentation.md#differences-from-standard-markdown";
-    pub const FONTS_NOT_ALLOWED: &str = "https://github.com/typst/packages/blob/main/docs/resources.md#fonts-are-not-supported-in-packages";
-    pub const SIZE: &str = "https://github.com/typst/packages/blob/main/docs/files.md#package-size";
-    pub const PACKAGE_CHECK:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#package-check";
-    pub const PACKAGE_CHECK_LINTS:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#lints";
-    pub const PACKAGE_CHECK_TARGETS:  &str = "https://github.com/typst/packages/blob/main/docs/manifest.md#targets";
+macro_rules! docs {
+    ($base:literal; $($name:ident = $path:literal)+) => {
+        impl Docs {
+            $(pub const $name: &str = concat!($base, $path);)+
+
+            pub const ALL: &[&str] = &[
+                $(Self::$name,)+
+            ];
+        }
+    }
+}
+
+// TODO: pin to final ref
+docs! {
+    "https://github.com/typst/packages/blob/628d729/docs/";
+
+    MANIFEST               = "manifest.md"
+    PACKAGE                = "manifest.md#package-metadata"
+    NAMING_RULES           = "manifest.md#naming-rules"
+    DESCRIPTION            = "manifest.md#writing-a-good-description"
+    TEMPLATE               = "manifest.md#templates"
+    THIRD_PARTY_META       = "manifest.md#third-party-metadata"
+    PACKAGE_CHECK          = "manifest.md#package-check"
+    PACKAGE_CHECK_LINTS    = "manifest.md#lints"
+    PACKAGE_CHECK_TARGETS  = "manifest.md#targets"
+    WHAT_TO_EXCLUDE        = "tips.md#what-to-commit-what-to-exclude"
+    SPEC_IMPORTS           = "typst.md#use-package-specifications-in-imports"
+    CODE_STYLE             = "typst.md#writing-high-quality-typst-files"
+    LICENSE                = "licensing.md"
+    DOCS                   = "documentation.md"
+    DOCS_README_EXAMPLES   = "documentation.md#examples"
+    DOCS_LINKING_RESOURCES = "documentation.md#linking-resources"
+    DOCS_IMAGE_ALT         = "documentation.md#alternative-descriptions-for-images"
+    DOCS_GFM               = "documentation.md#differences-from-standard-markdown"
+    FONTS_NOT_ALLOWED      = "resources.md#fonts-are-not-supported-in-packages"
+    SIZE                   = "files.md#package-size"
 }
 
 impl Docs {
@@ -403,6 +418,29 @@ impl Docs {
                 }
             }
             _ => Docs::MANIFEST,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::check::diagnostics::Docs;
+
+    #[tokio::test]
+    async fn validate_urls() {
+        let tasks = Docs::ALL
+            .iter()
+            .map(|url| {
+                tokio::task::spawn(async move {
+                    reqwest::get(*url)
+                        .await
+                        .and_then(|res| res.error_for_status())
+                        .unwrap();
+                })
+            })
+            .collect::<Vec<_>>();
+        for task in tasks {
+            task.await.unwrap();
         }
     }
 }

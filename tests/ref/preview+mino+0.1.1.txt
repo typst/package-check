@@ -4,7 +4,17 @@
 7 │ description = "Render tetris fumen in typst."
   │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/manifest.md#writing-a-good-description
+
+error[readme/example/error]: Readme example error:
+file not found (searched at tests/packages/packages/preview/mino/0.1.1/typst-package/lib.typ)
+  ┌─ README.md:9:8
+  │
+9 │ #import "typst-package/lib.typ": decode-fumen, render-field
+  │         ^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
 
 error[compile/error]: Compile error:
 failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
@@ -19,7 +29,7 @@ error[readme/image/missing-alt]: Missing alternative description for image. Plea
 5 │ ![](mino.svg)
   │ ^^^^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#alternative-descriptions-for-images
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#alternative-descriptions-for-images
 
 error[manifest/package/homepage/redundant]: Use the homepage field only if there is a dedicated website. Otherwise, prefer the `repository` field.
   ┌─ typst.toml:9:11
@@ -27,7 +37,7 @@ error[manifest/package/homepage/redundant]: Use the homepage field only if there
 9 │ homepage = "https://github.com/Enter-tainer/mino"
   │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#package-metadata
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/manifest.md#package-metadata
 
-3 errors, 1 warning, and 0 notes
+4 errors, 1 warning, and 0 notes
 
