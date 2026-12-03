@@ -9,6 +9,19 @@
     In that case you should suppress this diagnostic.
   = hint: See https://github.com/typst/packages/blob/main/docs/licensing.md
 
+error[compile/error]: Compile error[paged, html]:
+constructing a document is only supported in the bundle target
+  ┌─ lib.typ:1:1
+  │  
+1 │   #document("hello.pdf")[
+  │ ╭──^
+2 │ │   #lorem(20)
+3 │ │ ]
+  │ ╰─^
+  │  
+  = hint: try enabling the bundle target
+  = hint: or use a `set document(..)` rule to configure metadata
+
 error[files/readme/name]: This file should be named `README.md`, all uppercase and with the `.md` file extension.
   ┌─ README.txt:1:0
   │
@@ -53,5 +66,5 @@ error[manifest/template/thumbnail/not-found]: This file does not exist.
 
 error[readme/io]: Failed to read README.md
 
-6 errors, 1 warning, and 0 notes
+7 errors, 1 warning, and 0 notes
 
