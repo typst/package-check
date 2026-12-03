@@ -7,7 +7,7 @@
   = hint: Usually a Creative Commons license should not be used for source code. It's recommended to dual-license the package under an OSI approved license such as `MIT AND CC0-1.0`
   = hint: The complete package can use a Creative Commons license, if it has been derived from work that is licensed under a Creative Commons license.
     In that case you should suppress this diagnostic.
-  = hint: See https://github.com/typst/packages/blob/main/docs/licensing.md
+  = hint: See https://github.com/typst/packages/blob/e348106/docs/licensing.md
 
 error[compile/error]: Compile error[paged, html]:
 constructing a document is only supported in the bundle target
@@ -29,7 +29,7 @@ error[files/readme/name]: This file should be named `README.md`, all uppercase a
   │ ^
   │
   = hint: READMEs must be formatted in Markdown
-  = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md
+  = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md
 
 error[files/license/name]: This file should be named `LICENSE`, all uppercase and without a file extension.
   ┌─ LICENSE.txt:1:0
@@ -37,7 +37,7 @@ error[files/license/name]: This file should be named `LICENSE`, all uppercase an
 1 │ totally an MIT license
   │ ^
   │
-  = hint: See https://github.com/typst/packages/blob/main/docs/licensing.md
+  = hint: See https://github.com/typst/packages/blob/e348106/docs/licensing.md
 
 error[readme/io]: Failed to read README.md
 
@@ -47,7 +47,7 @@ error[manifest/template/thumbnail/not-found]: This file does not exist.
 10 │ thumbnail = "missing.png"
    │             ^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
+   = hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md#templates
 
 error[manifest/template/entrypoint/invalid]: `template.entrypoint` is invalid `src/../../main.typ` (path escapes project root)
    ┌─ typst.toml:12:13
@@ -55,7 +55,7 @@ error[manifest/template/entrypoint/invalid]: `template.entrypoint` is invalid `s
 12 │ entrypoint = "src/../../main.typ"
    │              ^^^^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
+   = hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md#templates
 
 error[manifest/template/path/invalid]: `template.path` is absolute `/template`
    ┌─ typst.toml:11:7
@@ -64,7 +64,7 @@ error[manifest/template/path/invalid]: `template.path` is absolute `/template`
    │        ^^^^^^^^^^^
    │
    = hint: Use a relative path instead.
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
+   = hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md#templates
 
 7 errors, 1 warning, and 0 notes
 
