@@ -39,6 +39,16 @@ error[files/license/name]: This file should be named `LICENSE`, all uppercase an
   │
   = hint: See https://github.com/typst/packages/blob/main/docs/licensing.md
 
+error[readme/io]: Failed to read README.md
+
+error[manifest/template/thumbnail/not-found]: This file does not exist.
+   ┌─ typst.toml:10:12
+   │
+10 │ thumbnail = "missing.png"
+   │             ^^^^^^^^^^^^^
+   │
+   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
+
 error[manifest/template/entrypoint/invalid]: `template.entrypoint` is invalid `src/../../main.typ` (path escapes project root)
    ┌─ typst.toml:12:13
    │
@@ -55,16 +65,6 @@ error[manifest/template/path/invalid]: `template.path` is absolute `/template`
    │
    = hint: Use a relative path instead.
    = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
-
-error[manifest/template/thumbnail/not-found]: This file does not exist.
-   ┌─ typst.toml:10:12
-   │
-10 │ thumbnail = "missing.png"
-   │             ^^^^^^^^^^^^^
-   │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#templates
-
-error[readme/io]: Failed to read README.md
 
 7 errors, 1 warning, and 0 notes
 

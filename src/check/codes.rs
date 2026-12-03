@@ -58,7 +58,6 @@ pub fn process_diagnostics(checks: &Checks, mut diags: Diagnostics) -> Output {
         });
 
         check_unused_lint_selectors(&mut diags, lints, matched);
-        diags.sort();
     }
 
     Output {
@@ -254,6 +253,8 @@ macro_rules! codes {
 codes! {
     [Overridable::Never]
     Io = "io"
+
+    SpecResolve = "spec/resolve"
 
     ManifestIo = "manifest/io"
     ManifestTomlSyntax = "manifest/toml-syntax"

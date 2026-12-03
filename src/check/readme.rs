@@ -1,6 +1,5 @@
 use std::io::Cursor;
 use std::ops::Range;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use comrak::nodes::{LineColumn, NodeList, NodeValue as MdNode, Sourcepos};
@@ -13,10 +12,8 @@ use url::Url;
 use crate::check::codes::Code;
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::check::path::PackagePath;
-use crate::{
-    check::{Diagnostics, TryExt, imports, kebab_case},
-    world::SystemWorld,
-};
+use crate::check::{Diagnostics, imports, kebab_case};
+use crate::world::SystemWorld;
 
 #[derive(Default)]
 pub struct Readme {
@@ -24,11 +21,16 @@ pub struct Readme {
     pub linked_files: Vec<PackagePath>,
 }
 
-pub fn check(world: &SystemWorld, diags: &mut Diagnostics) -> crate::check::Result<Readme> {
+pub fn check(diags: &mut Diagnostics, world: &SystemWorld) -> Option<Readme> {
     // check syntax, versions and kebab-case
     // warn on unsupported gfm features
-    let text = std::fs::read_to_string(world.root().package_dir().join("README.md"))
-        .error(Code::ReadmeIo, "Failed to read README.md")?;
+    let Ok(text) = std::fs::read_to_string(world.root().package_dir().path().join("README.md"))
+    else {
+        Diagnostic::error(Code::ReadmeIo)
+            .with_message("Failed to read README.md")
+            .emit(diags);
+        return None;
+    };
 
     let arena = comrak::Arena::new();
     let md_ast = comrak::parse_document(
@@ -110,7 +112,7 @@ pub fn check(world: &SystemWorld, diags: &mut Diagnostics) -> crate::check::Resu
         }
     }
 
-    Ok(readme)
+    Some(readme)
 }
 
 fn check_readme_code_block(
@@ -151,9 +153,8 @@ fn check_readme_code_block(
             .emit(diags);
     }
 
-    kebab_case::check_ast(world, diags, source.root(), true);
-
-    imports::check_ast(diags, world, source.root(), Path::new("README.md"));
+    kebab_case::check_ast(diags, world, source.root(), true);
+    imports::check_ast(diags, world, source.root());
 }
 
 fn check_readme_html(

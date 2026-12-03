@@ -13,19 +13,32 @@ use typst::foundations::Target;
 use typst::syntax::package::{PackageSpec, PackageVersion};
 use typst::syntax::{FileId, RootedPath, VirtualPath};
 use typst::{Feature, Features};
+use typst_kit::files::FsRoot;
 
 use crate::check::codes::{Code, CodeType, SelectorType};
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::check::kebab_case::is_lower_kebab_case;
 use crate::check::path::PackagePath;
 use crate::check::toml::{self, Spanned, TableLikeParser, TableParser, ValueParser};
-use crate::check::{Diagnostics, Result, TryExt, files};
+use crate::check::{Diagnostics, Result, TryExt};
 use crate::workspace::Workspace;
 use crate::world::{SystemWorld, WorldRoot};
 
 pub struct Worlds {
     pub package: SystemWorld,
     pub template: Option<SystemWorld>,
+}
+
+impl Worlds {
+    pub fn map<F>(self, mut f: F) -> Self
+    where
+        F: FnMut(SystemWorld) -> SystemWorld,
+    {
+        Self {
+            package: f(self.package),
+            template: self.template.map(f),
+        }
+    }
 }
 
 /// A partially parsed manifest with spanned fields.
@@ -97,12 +110,12 @@ pub enum Selector {
 }
 
 pub fn check(
-    workspace: &Workspace,
-    package_dir: &Path,
     diags: &mut Diagnostics,
-    package_spec: Option<&PackageSpec>,
+    workspace: &Workspace,
+    package_dir: &FsRoot,
+    package_spec: Option<PackageSpec>,
 ) -> Result<(Manifest, Worlds)> {
-    let manifest_path = package_dir.join("typst.toml");
+    let manifest_path = package_dir.path().join("typst.toml");
     debug!("Reading manifest at {}", &manifest_path.display());
     let manifest_contents = std::fs::read_to_string(&manifest_path).map_err(|err| {
         Diagnostic::error(Code::ManifestIo)
@@ -134,10 +147,14 @@ pub fn check(
             })
         })?
         .item;
-    let name = check_name(&mut package, package_spec);
-    let version = check_version(&mut package, package_spec);
-    let exclude = check_exclude(package_dir, &mut package)
-        .unwrap_or_else(|| Spanned::new(OverrideBuilder::new(package_dir), package.item.span()));
+    let name = check_name(&mut package, package_spec.as_ref());
+    let version = check_version(&mut package, package_spec.as_ref());
+    let exclude = check_exclude(package_dir, &mut package).unwrap_or_else(|| {
+        Spanned::new(
+            OverrideBuilder::new(package_dir.path()),
+            package.item.span(),
+        )
+    });
     check_compiler_version(&mut package);
     check_license(&mut package);
     check_description(&mut package);
@@ -154,6 +171,10 @@ pub fn check(
     let exclude = build_exclude(diags, exclude, &template);
     dont_over_exclude(diags, &exclude);
 
+    if let Some(template) = &template {
+        check_thumbnail(diags, template);
+    }
+
     let package = package.map(|_| Package {
         entrypoint,
         name,
@@ -163,12 +184,7 @@ pub fn check(
         repository,
     });
 
-    if let Some(template) = &template {
-        check_thumbnail(diags, template);
-        dont_exclude_template_files(diags, package_dir, &package.exclude, template);
-    }
-
-    let package_spec = package_spec.cloned().or_else(|| {
+    let package_spec = package_spec.or_else(|| {
         let name = package.name.as_ref()?;
         let version = package.version.as_ref()?;
         Some(PackageSpec {
@@ -181,14 +197,15 @@ pub fn check(
     let world = SystemWorld::new(
         package.entrypoint.val.clone(),
         workspace.clone(),
-        WorldRoot::Package(package_dir.to_owned()),
+        WorldRoot::Package(package_dir.clone()),
         target_features(package_check.as_deref()),
         package_spec.clone(),
+        package.exclude.val.clone(),
     );
 
     let template_world = world_for_template(
         workspace,
-        package_dir,
+        package_dir.clone(),
         package_spec,
         &package,
         &template,
@@ -460,7 +477,7 @@ fn check_urls(package: &mut TableParser) -> (Option<Spanned<String>>, Option<Spa
 }
 
 fn check_exclude(
-    package_dir: &Path,
+    package_dir: &FsRoot,
     package: &mut TableParser,
 ) -> Option<Spanned<OverrideBuilder>> {
     let exclude = package
@@ -494,7 +511,7 @@ fn check_exclude(
             Ok(exclusion.item)
         })
         .parsed(|exclude| {
-            let mut globs = OverrideBuilder::new(package_dir);
+            let mut globs = OverrideBuilder::new(package_dir.path());
             for glob in exclude {
                 globs.add(&glob.val).map_err(|err| {
                     Diagnostic::error(Code::ManifestPackageExcludeInvalid)
@@ -645,7 +662,7 @@ where
     false
 }
 
-fn check_template(manifest: &mut toml::File, package_dir: &Path) -> Option<Spanned<Template>> {
+fn check_template(manifest: &mut toml::File, package_dir: &FsRoot) -> Option<Spanned<Template>> {
     let mut template = manifest
         .optional_field("template")?
         .expected_table(Code::ManifestTemplateType)?;
@@ -708,7 +725,7 @@ fn check_template(manifest: &mut toml::File, package_dir: &Path) -> Option<Spann
 
 fn world_for_template(
     workspace: &Workspace,
-    package_dir: &Path,
+    package_dir: FsRoot,
     package_spec: Option<PackageSpec>,
     package: &Spanned<Package>,
     template: &Option<Spanned<Template>>,
@@ -720,8 +737,8 @@ fn world_for_template(
     let main = template.entrypoint.as_ref()?;
 
     let root = WorldRoot::Template {
-        package: package_dir.to_owned(),
-        template: template_dir.full().to_owned(),
+        package: package_dir,
+        template: FsRoot::new(template_dir.full().to_owned()),
     };
 
     let world = SystemWorld::new(
@@ -730,49 +747,10 @@ fn world_for_template(
         root,
         target_features(package_check.as_deref()),
         Some(package_spec),
+        package.exclude.val.clone(),
     );
 
-    Some(world.exclude(package.exclude.val.clone()))
-}
-
-fn dont_exclude_template_files(
-    diags: &mut Diagnostics,
-    package_dir: &Path,
-    exclude: &Exclude,
-    template: &Spanned<Template>,
-) {
-    let Some(template_path) = &template.path else {
-        return;
-    };
-
-    for entry in files::walk(template_path.full()).flatten() {
-        let path = PackagePath::from_full(package_dir, entry.path());
-
-        // For build artifacts, ask the package author to delete them.
-        let ext = path.extension().and_then(|e| e.to_str());
-        if matches!(ext, Some("pdf" | "png" | "svg")) && entry.path().with_extension("typ").exists()
-        {
-            Diagnostic::error(Code::FilesCompilationArtifact(path.virtual_path()))
-                .with_message(
-                    "This file is a compiled document and should \
-                     not be included in the template. \
-                     Please delete it.",
-                )
-                .with_docs_link(Docs::WHAT_TO_EXCLUDE)
-                .with_label(Label::new(path.file_id(), 0..0))
-                .emit(diags);
-            continue;
-        }
-
-        // For other files, check that they are indeed not excluded.
-        if entry.metadata().is_ok_and(|m| m.is_file()) && exclude.matches_file(&path) {
-            Diagnostic::error(Code::ExcludeTemplate)
-                .with_message("This file is part of the template and should not be excluded.")
-                .with_docs_link(Docs::WHAT_TO_EXCLUDE)
-                .with_label(Label::new(path.file_id(), 0..0))
-                .emit(diags);
-        }
-    }
+    Some(world)
 }
 
 fn check_thumbnail(diags: &mut Diagnostics, template: &Spanned<Template>) {

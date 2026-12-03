@@ -1,3 +1,4 @@
+use typst::syntax::SyntaxNode;
 use typst::syntax::ast::{self, AstNode};
 
 use crate::check::Diagnostics;
@@ -5,18 +6,10 @@ use crate::check::codes::Code;
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::world::SystemWorld;
 
-/// This should be run after compiling the project, since it checks all loaded
-/// file slots of the world.
-pub fn check_project(world: &SystemWorld, diags: &mut Diagnostics) {
-    for src in world.project_sources() {
-        check_ast(world, diags, src.root(), false);
-    }
-}
-
 pub fn check_ast(
-    world: &SystemWorld,
     diags: &mut Diagnostics,
-    node: &typst::syntax::SyntaxNode,
+    world: &SystemWorld,
+    node: &SyntaxNode,
     // Whether to check function calls (useful when veryfying README examples)
     check_calls: bool,
 ) {
@@ -31,7 +24,7 @@ pub fn check_ast(
             check_func_call(world, diags, call);
         }
 
-        check_ast(world, diags, node, check_calls);
+        check_ast(diags, world, node, check_calls);
     }
 }
 

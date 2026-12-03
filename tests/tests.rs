@@ -1,16 +1,20 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use termcolor::ColorChoice;
+use tracing_subscriber::EnvFilter;
 use typst::ecow::EcoString;
 use typst::syntax::package::{PackageSpec, PackageVersion};
+use typst_package_check::check;
 use typst_package_check::check::codes::process_diagnostics;
 use typst_package_check::cli::{self, Show};
-use typst_package_check::workspace::{SystemPackages, Workspace};
+use typst_package_check::workspace::{System, Workspace};
+
+mod prepare;
 
 #[derive(Debug)]
 struct Snapshot {
@@ -21,12 +25,12 @@ struct Snapshot {
 impl Snapshot {
     fn output_path(&self) -> PathBuf {
         let file_name = spec_to_snapshot_name(&self.spec);
-        PathBuf::from_iter(["tests", "out", &file_name])
+        Path::new("tests/out").join(file_name)
     }
 
     fn ref_path(&self) -> PathBuf {
         let file_name = spec_to_snapshot_name(&self.spec);
-        PathBuf::from_iter(["tests", "ref", &file_name])
+        Path::new("tests/ref").join(file_name)
     }
 }
 
@@ -56,12 +60,17 @@ enum Update {
 }
 
 fn main() -> anyhow::Result<ExitCode> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::from_default_env())
+        .init();
+
     // Make all paths relative to the workspace. That's nicer for IDEs when
     // clicking on paths printed to the terminal.
     let workspace_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     std::env::set_current_dir(workspace_dir).unwrap();
 
-    prepare()?;
+    std::fs::create_dir_all("tests/out").context("creating output directory")?;
+    prepare::packages().context("preparing packages")?;
 
     let args = Args::parse();
 
@@ -87,7 +96,10 @@ fn main() -> anyhow::Result<ExitCode> {
     let filtered = all - snapshots.len();
 
     // Ignore system wide installed packages.
-    let workspace = Workspace::new("tests/packages".into(), SystemPackages::empty());
+    let workspace = Workspace::new(System {
+        package_path: Some("tests/packages/packages".into()),
+        ..System::SANDBOXED
+    });
     let results = snapshots
         .par_iter()
         .map(|snapshot| {
@@ -134,31 +146,15 @@ fn main() -> anyhow::Result<ExitCode> {
     })
 }
 
-fn prepare() -> anyhow::Result<()> {
-    // Make sure the `out` directory exists.
-    std::fs::create_dir_all("tests/out").context("creating `out` directory")?;
-
-    // Make sure we have the package that should be tested available.
-    Command::new("./prepare")
-        .current_dir("tests")
-        .output()
-        .context("preparing packages")?;
-
-    Ok(())
-}
-
 enum TestResult {
     Passed,
     Failed { diff: String, output: String },
 }
 
 fn check_snapshot(workspace: &Workspace, snapshot: &Snapshot) -> anyhow::Result<TestResult> {
-    eprintln!("run {}", snapshot.spec,);
-    let res = typst_package_check::check::offline_checks(
-        workspace,
-        Some(&snapshot.spec),
-        workspace.repo().path_of(&snapshot.spec),
-    );
+    eprintln!("run {}", snapshot.spec);
+    let spec_or_path = workspace.resolve_spec(snapshot.spec.clone());
+    let res = check::offline_checks(workspace, spec_or_path);
 
     // Format diagnostics.
     let mut buf = termcolor::BufferWriter::stdout(ColorChoice::Never).buffer();

@@ -1,31 +1,80 @@
 //! Wrapper around the `git` command line.
 
+use std::ffi::OsStr;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use tracing::debug;
 
 use crate::check::codes::Code;
+use crate::check::diagnostics::Diagnostic;
 use crate::check::{Result, TryExt};
 
-pub struct GitRepo {
+/// The local `typst/packages` repository.
+pub struct PackagesRepo {
     dir: PathBuf,
 }
 
-impl GitRepo {
-    pub fn open(dir: PathBuf) -> Result<Self> {
-        let repo = GitRepo { dir };
-        traced_git(["config", "--global", "--add", "safe.directory", repo.dir()?])?;
+impl PackagesRepo {
+    pub fn open(dir: PathBuf) -> Self {
+        PackagesRepo { dir }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn create_or_open(dir: PathBuf) -> Result<Self> {
+        if !dir.exists() {
+            std::fs::create_dir_all(&dir).map_err(|err| {
+                Diagnostic::error(Code::Io)
+                    .with_message(format!("failed to create packages repository dir ({err})"))
+            })?;
+        }
+
+        let repo = PackagesRepo::open(dir);
+
+        if !repo.dir.join(".git").exists() {
+            git(&repo, "init").run_traced()?.expect_success()?;
+        }
+
         Ok(repo)
+    }
+
+    pub fn sparse_checkout(
+        &self,
+        paths: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> Result<()> {
+        git(self, "sparse-checkout")
+            .arg("set")
+            .args(paths)
+            .run_traced()?
+            .expect_success()?;
+        git(self, "remote")
+            .args(["add", "upstream", "https://github.com/typst/packages"])
+            .run_traced()?;
+        git(self, "config")
+            .args(["remote.upstream.partialclonefilter", "tree:0"])
+            .run_traced()?
+            .expect_success()?;
+        git(self, "fetch")
+            .args(["upstream", "main"])
+            .run_traced()?
+            .expect_success()?;
+        git(self, "checkout")
+            .args(["--force", "-B", "main", "FETCH_HEAD"])
+            .run_traced()?
+            .expect_success()?;
+
+        Ok(())
     }
 
     pub fn files_touched_by(&self, sha: impl AsRef<str>) -> Result<Vec<PathBuf>> {
         debug!("Listing files touched by {}", sha.as_ref());
-        let command_output = String::from_utf8(
-            traced_git([
-                "-C",
-                self.dir()?,
-                "diff-tree",
+
+        let output = git(self, "diff-tree")
+            .args([
                 "--no-commit-id",
                 "--name-only",
                 "-r",
@@ -35,67 +84,82 @@ impl GitRepo {
                     .unwrap_or("main"),
                 sha.as_ref(),
                 "--",
-            ])?
-            .stdout,
-        )
-        .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?;
+            ])
+            .run_traced()?;
 
-        debug!("Done");
+        let output = String::from_utf8(output.stdout)
+            .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?;
 
-        Ok(parse_diff_tree_paths(&command_output))
+        Ok(parse_diff_tree_paths(&output))
     }
 
-    pub fn commit_for_file(&self, file: &Path) -> Option<String> {
+    /// `file` should be a path relative to the repository root.
+    pub fn commit_for_file(&self, file: &Path) -> Result<String> {
         debug!("Finding the commit that last touched {}", file.display());
 
-        let output = String::from_utf8(
-            traced_git([
-                "-C",
-                self.dir.to_str()?,
-                "blame",
-                "--porcelain",
-                "--",
-                Path::new(".").canonicalize().ok()?.join(file).to_str()?,
-            ])
-            .ok()?
-            .stdout,
-        )
-        .ok()?;
+        let output = git(self, "rev-list")
+            .args(["-1", "HEAD"])
+            .arg(file)
+            .run_traced()?;
 
-        output
-            .lines()
-            .next()?
-            .split(' ')
-            .next()
-            .map(|commit| commit.to_owned())
-    }
-
-    pub fn dir(&self) -> Result<&str> {
-        self.dir
-            .to_str()
-            .error(Code::GitUtf8, "Directory name is not valid UTF-8")
+        Ok(str::from_utf8(&output.stdout)
+            .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?
+            .trim()
+            .to_string())
     }
 }
 
-#[tracing::instrument(name = "git-command")]
-fn traced_git<'a>(args: impl IntoIterator<Item = &'a str> + std::fmt::Debug) -> Result<Output> {
-    let out = Command::new("git")
-        .args(args)
-        .stderr(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .error(Code::GitIo, "Failed to spawn git subprocess")?
-        .wait_with_output()
-        .error(Code::GitIo, "Failed to read git output")?;
+fn git(repo: &PackagesRepo, sub_cmd: &str) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.arg("-c")
+        .arg(format!("safe.directory={}", repo.dir.display()))
+        .arg("-C")
+        .arg(&repo.dir)
+        .arg(sub_cmd);
+    cmd
+}
 
-    if let Ok(stderr) = std::str::from_utf8(&out.stderr) {
-        debug!(stderr = stderr)
-    }
-    if let Ok(stdout) = std::str::from_utf8(&out.stdout) {
-        debug!(stdout = stdout)
-    }
+trait RunTraced {
+    fn run_traced(&mut self) -> Result<Output>;
+}
 
-    Ok(out)
+impl RunTraced for Command {
+    #[tracing::instrument(name = "git-command")]
+    fn run_traced(self: &mut Command) -> Result<Output> {
+        let out = self
+            .stderr(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .error(Code::GitIo, "Failed to spawn git subprocess")?
+            .wait_with_output()
+            .error(Code::GitIo, "Failed to read git output")?;
+
+        if let Ok(stderr) = std::str::from_utf8(&out.stderr) {
+            debug!(stderr = stderr)
+        }
+        if let Ok(stdout) = std::str::from_utf8(&out.stdout) {
+            debug!(stdout = stdout)
+        }
+
+        Ok(out)
+    }
+}
+
+trait ExpectSuccess {
+    fn expect_success(self) -> Result<Output>;
+}
+
+impl ExpectSuccess for Output {
+    fn expect_success(self) -> Result<Output> {
+        if !self.status.success() {
+            let mut message = "Git command failed".to_string();
+            if let Ok(stderr) = str::from_utf8(&self.stderr) {
+                write!(message, " ({stderr})").ok();
+            }
+            return Err(Diagnostic::error(Code::GitIo).with_message(message));
+        }
+        Ok(self)
+    }
 }
 
 fn parse_diff_tree_paths(output: &str) -> Vec<PathBuf> {
