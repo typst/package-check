@@ -4,7 +4,7 @@
 1 │ #let _p = plugin("alexandria.wasm")
   │      ^^
   │
-  = hint: See https://github.com/typst/packages/blob/main/docs/typst.md#writing-high-quality-typst-files
+  = hint: See https://github.com/typst/packages/blob/628d729/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[manifest/package/description/typst]: The `description` field should generally not contain the word `Typst`, unless this package actually has to do with Typst itself or its ecosystem
    ┌─ typst.toml:11:14
@@ -12,7 +12,7 @@
 11 │ description = "Use multiple bibliographies in a single Typst document "
    │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/manifest.md#writing-a-good-description
 
 error[readme/example/error]: Readme example error:
 file not found (searched at tests/packages/packages/preview/alexandria/0.1.1/bibliography.bib)
@@ -22,7 +22,7 @@ file not found (searched at tests/packages/packages/preview/alexandria/0.1.1/bib
    │                                                    ^^^^
    │
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
 
 error[readme/image/missing-alt]: Missing alternative description for image. Please add a short description to make this image more accessible.
    ┌─ README.md:25:0
@@ -33,7 +33,7 @@ error[readme/image/missing-alt]: Missing alternative description for image. Plea
 28 │ │ </picture>
    │ ╰──────────^
    │  
-   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#alternative-descriptions-for-images
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#alternative-descriptions-for-images
 
 2 errors, 2 warnings, and 0 notes
 

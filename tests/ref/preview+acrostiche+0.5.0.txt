@@ -4,7 +4,7 @@
 11 │ description = "Manage acronyms and their definitions in Typst."
    │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/main/docs/manifest.md#writing-a-good-description
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/manifest.md#writing-a-good-description
 
 error[readme/example/error]: Readme example error:
 cannot add string and type
@@ -15,7 +15,7 @@ cannot add string and type
    │
    = hint: This code block was inferred to be Typst markup because no language tag was specified.
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
 
 error[readme/example/error]: Readme example error:
 unknown variable: init-acronyms
@@ -27,7 +27,7 @@ unknown variable: init-acronyms
    = hint: if you meant to use subtraction, try adding spaces around the minus sign: `init - acronyms`
    = hint: This code block was inferred to be Typst markup because no language tag was specified.
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
 
 error[readme/example/error]: Readme example error:
 unknown variable: init-acronyms
@@ -39,7 +39,7 @@ unknown variable: init-acronyms
    = hint: if you meant to use subtraction, try adding spaces around the minus sign: `init - acronyms`
    = hint: This code block was inferred to be Typst markup because no language tag was specified.
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
 
 error[readme/example/error]: Readme example error:
 cannot add string and type
@@ -50,7 +50,7 @@ cannot add string and type
    │
    = hint: This code block was inferred to be Typst markup because no language tag was specified.
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/main/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/628d729/docs/documentation.md#examples
 
 4 errors, 1 warning, and 0 notes
 
