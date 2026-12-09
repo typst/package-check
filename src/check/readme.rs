@@ -330,27 +330,42 @@ fn check_html_elems(
     md_node: &MdAst,
     node: &markup5ever_rcdom::Node,
 ) {
+    // Width (`200w`) or density (`4x`) specifier
+    static SIZE_SPECIFIER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r" [0-9]+(w|x)$").unwrap());
+
     for child in node.children.borrow().iter() {
         if let markup5ever_rcdom::NodeData::Element { name, attrs, .. } = &child.data {
-            // Check images
-            if &name.local == "img" {
-                let attrs = attrs.borrow();
+            let name: &str = name.local.as_ref();
+            let attrs = attrs.borrow();
+            match name {
+                // Check images
+                "img" | "source" => {
+                    if name == "img" {
+                        let alt = attr_value(&attrs, "alt").unwrap_or("");
+                        check_image_alternative_description(diags, readme, md_node, alt);
+                    }
 
-                let alt = attr_value(&attrs, "alt").unwrap_or("");
-                check_image_alternative_description(diags, readme, md_node, alt);
-
-                if let Some(src) = attr_value(&attrs, "src") {
-                    check_readme_link_url(diags, package_dir, readme, md_node, src);
+                    if let Some(src) = attr_value(&attrs, "src") {
+                        check_readme_link_url(diags, package_dir, readme, md_node, src);
+                    }
+                    if let Some(srcset) = attr_value(&attrs, "srcset") {
+                        for mut src in srcset.split(',').map(str::trim) {
+                            // Trim width or density specifier.
+                            if let Some(specifier) = SIZE_SPECIFIER.find(src) {
+                                src = &src[..specifier.start()].trim();
+                            }
+                            check_readme_link_url(diags, package_dir, readme, md_node, src);
+                        }
+                    }
                 }
-            }
-
-            // Check anchor elements.
-            if &name.local == "a" {
-                let attrs = attrs.borrow();
-
-                if let Some(href) = attr_value(&attrs, "href") {
-                    check_readme_link_url(diags, package_dir, readme, md_node, href);
+                // Check anchor elements.
+                "a" => {
+                    if let Some(href) = attr_value(&attrs, "href") {
+                        check_readme_link_url(diags, package_dir, readme, md_node, href);
+                    }
                 }
+                _ => (),
             }
         }
 
