@@ -88,10 +88,9 @@ impl GitHub<AuthInstallation> {
     pub async fn delete_pr_comment(
         &self,
         repo: &RepositoryId,
-        pr: usize,
         CommentId(id): CommentId,
     ) -> Result<(), ApiError> {
-        self.delete(format!("repos/{repo}/issues/{pr}/comments/{id}"))
+        self.delete(format!("repos/{repo}/issues/comments/{id}"))
             .send()
             .await?
             .expect_success()
@@ -140,7 +139,7 @@ impl GitHub<AuthInstallation> {
                 has_next = link.to_str()?.contains("rel=\"next\"");
             };
 
-            let page = resp.json::<Vec<Comment>>().await?;
+            let page = resp.parse_json::<Vec<Comment>>().await?;
             comments.extend(page);
 
             if !has_next {

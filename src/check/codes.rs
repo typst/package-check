@@ -8,6 +8,7 @@ use crate::check::manifest::{Lint, Selector, manifest_label};
 use crate::check::toml::Spanned;
 use crate::check::{Checks, Diagnostics};
 
+#[derive(Debug)]
 pub struct Output {
     pub denied: Diagnostics,
     pub allowed: Diagnostics,
@@ -378,6 +379,7 @@ codes! {
     GitIo = "git/io"
     GitUtf8 = "git/utf-8"
 
+    GithubApiApp = "github/api/app"
     GithubApiPullUpdate = "github/api/pull/update"
     GithubApiPullCommentsList = "github/api/pull/comment/list"
     GithubApiPullCommentsPost = "github/api/pull/comment/post"
@@ -440,6 +442,10 @@ impl Overridable {
             Overridable::Staff(ty) => Some(ty),
             Overridable::User(ty) => Some(ty),
         }
+    }
+
+    pub fn never(self) -> bool {
+        self == Self::Never
     }
 
     pub fn by_staff(self) -> bool {

@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tracing::debug;
 
+pub mod app;
 pub mod check;
 pub mod pr;
 
@@ -124,7 +125,7 @@ impl GitHub<AuthJwt> {
     #[tracing::instrument(skip_all)]
     pub async fn auth_installation(
         self,
-        installation: &Installation,
+        installation: &InstallationId,
         repo: &RepositoryId,
     ) -> ApiResult<GitHub<AuthInstallation>> {
         let installation_id = installation.id;
@@ -134,9 +135,9 @@ impl GitHub<AuthJwt> {
                 "repositories": [repo.name],
                 "permissions": {
                     "metadata": "read",
+                    "checks": "write",
                     "issues": "write",
                     "pull_requests": "write",
-                    "checks": "write",
                 }
             }))
             .send()
@@ -179,7 +180,7 @@ impl Display for RepositoryId {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct Installation {
+pub struct InstallationId {
     pub id: u64,
 }
 
