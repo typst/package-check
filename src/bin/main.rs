@@ -8,8 +8,9 @@ use tracing_subscriber::EnvFilter;
 use typst_package_check::check::codes::{Code, process_diagnostics};
 use typst_package_check::check::{TryExt, all_checks};
 use typst_package_check::github::AppState;
+use typst_package_check::github::api::app::ApplicationId;
 use typst_package_check::github::api::pr::PullRequestEvent;
-use typst_package_check::github::api::{Installation, RepositoryId};
+use typst_package_check::github::api::{InstallationId, RepositoryId};
 use typst_package_check::github::git::PackagesRepo;
 use typst_package_check::workspace::{System, SystemPackages, Workspace};
 use typst_package_check::{cli, github, json};
@@ -269,23 +270,27 @@ pub async fn run_action() {
 
     let state = AppState {
         private_key: require_env_var("GITHUB_PRIVATE_KEY").replace('&', "\n"),
-        app_id: require_env_var("GITHUB_APP_IDENTIFIER"),
+        app: ApplicationId {
+            id: require_env_var("GITHUB_APP_IDENTIFIER")
+                .parse()
+                .expect("GITHUB_APP_IDENTIFIER should be a valid application ID"),
+        },
         workspace: Workspace::new(System {
             // Resolve packages inside the `typst/packages` repository.
             package_path: Some(packages_repo.dir().join("packages")),
             ..System::SANDBOXED
         }),
     };
-    let install = Installation {
+    let install = InstallationId {
         id: require_env_var("GITHUB_INSTALLATION")
             .parse()
             .expect("GITHUB_INSTALLATION should be a valid installation ID"),
     };
     let repository = RepositoryId::new(require_env_var("GITHUB_REPOSITORY")).unwrap();
 
-    let api_client = state
-        .github_api_client()
-        .unwrap()
+    let api_client = state.github_api_client().unwrap();
+    let app = api_client.get_authenticated_application().await.unwrap();
+    let api_client = api_client
         .auth_installation(&install, &repository)
         .await
         .unwrap();
@@ -303,8 +308,9 @@ pub async fn run_action() {
         &state.workspace,
         &packages_repo,
         &api_client,
-        &repository,
-        &event.pull_request,
+        repository,
+        event.pull_request,
+        app,
     )
     .await
     .unwrap();

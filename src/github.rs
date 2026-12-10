@@ -12,6 +12,7 @@ use typst::syntax::package::{PackageSpec, PackageVersion, VersionlessPackageSpec
 use crate::check::codes::{self, Code, Output};
 use crate::check::diagnostics::{Diagnostic, Docs, Severity};
 use crate::check::{Result, TryExt, all_checks};
+use crate::github::api::app::{Application, ApplicationId};
 use crate::github::api::check::{Annotation, AnnotationLevel, CheckRun, CheckRunOutput};
 use crate::github::api::pr::{Comment, PullRequest, PullRequestUpdate};
 use crate::github::api::{AuthInstallation, AuthJwt, GitHub, RepositoryId};
@@ -30,7 +31,7 @@ const COMMENT_TAG_REVIEW: &str = "<!-- package-check-comment-review -->";
 #[derive(Clone)]
 pub struct AppState {
     pub private_key: String,
-    pub app_id: String,
+    pub app: ApplicationId,
     pub workspace: Workspace,
 }
 
@@ -42,7 +43,7 @@ impl AppState {
             return Err(());
         };
 
-        let claims = Claims::create(Duration::from_mins(10)).with_issuer(&self.app_id);
+        let claims = Claims::create(Duration::from_mins(10)).with_issuer(self.app.id);
         let Ok(token) = private_key.sign(claims) else {
             warn!("Couldn't sign JWT claims.");
             return Err(());
@@ -55,17 +56,26 @@ impl AppState {
     }
 }
 
+struct Context {
+    repo: RepositoryId,
+    pr: PullRequest,
+    app: Application,
+    previous_comments: Vec<Comment>,
+}
+
 pub async fn run_action(
     workspace: &Workspace,
     packages_repo: &PackagesRepo,
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
+    repo: RepositoryId,
+    pr: PullRequest,
+    app: Application,
 ) -> Result<()> {
-    let kind = check_pr(workspace, packages_repo, api_client, repo, pr).await?;
+    let kind = check_pr(workspace, packages_repo, api_client, &repo, &pr).await?;
 
+    // Fetch some more information.
     let previous_comments = api_client
-        .list_pr_comments(repo, pr.number)
+        .list_pr_comments(&repo, pr.number)
         .await
         .map_err(|err| {
             Diagnostic::error(Code::GithubApiPullCommentsList).with_message(format!(
@@ -73,20 +83,25 @@ pub async fn run_action(
                 pr.number,
             ))
         })?;
+    let ctx = Context {
+        repo,
+        pr,
+        app,
+        previous_comments,
+    };
 
     // Update PR
-    update_pr(api_client, repo, pr, &kind).await?;
+    update_pr(api_client, &ctx, &kind).await?;
 
     // Review comment
-    post_review_comment(api_client, repo, pr, &previous_comments, &kind).await?;
+    post_review_comment(api_client, &ctx, &kind).await?;
 
     // Authors comment
     if let PrKind::Packages {
         different_authors, ..
     } = kind
     {
-        post_different_authors_comment(api_client, repo, pr, &previous_comments, different_authors)
-            .await?;
+        post_different_authors_comment(api_client, &ctx, different_authors).await?;
     }
 
     Ok(())
@@ -368,8 +383,7 @@ async fn different_package_authors(
 
 async fn update_pr(
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
+    ctx: &Context,
     kind: &PrKind,
 ) -> Result<()> {
     // Update title
@@ -385,7 +399,7 @@ async fn update_pr(
             write!(expected, "{}:{}", p.name, p.version).ok();
         }
 
-        if pr.title != expected {
+        if ctx.pr.title != expected {
             title = Some(expected);
         }
     }
@@ -420,7 +434,7 @@ async fn update_pr(
     }
 
     let labels = {
-        let mut labels = IndexSet::from_iter(pr.labels.iter().map(|l| l.name.clone()));
+        let mut labels = IndexSet::from_iter(ctx.pr.labels.iter().map(|l| l.name.clone()));
 
         // Make sure the managed labels are ordered the same way.
         let mut i = 0;
@@ -441,7 +455,7 @@ async fn update_pr(
             set_label("waiting-on-author", waiting);
         }
 
-        let changed = pr.labels.iter().map(|l| &l.name).ne(labels.iter());
+        let changed = ctx.pr.labels.iter().map(|l| &l.name).ne(labels.iter());
         changed.then_some(labels)
     };
 
@@ -449,7 +463,11 @@ async fn update_pr(
     // Only update the PR, if needed.
     if title.is_some() || labels.is_some() {
         api_client
-            .update_pull_request(repo, pr.number, PullRequestUpdate { title, labels })
+            .update_pull_request(
+                &ctx.repo,
+                ctx.pr.number,
+                PullRequestUpdate { title, labels },
+            )
             .await
             .error(Code::GithubApiPullUpdate, "Failed to update pull request")?;
     }
@@ -460,9 +478,7 @@ async fn update_pr(
 /// Delete the previous review comment and post a new one.
 async fn post_review_comment(
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
-    previous_comments: &[Comment],
+    ctx: &Context,
     kind: &PrKind,
 ) -> Result<()> {
     let comment = match kind {
@@ -499,13 +515,14 @@ async fn post_review_comment(
 
                 for check in checks {
                     if !check.passed() {
-                        let pr = pr.number;
-                        let name = &check.run.name;
-                        let id = check.run.id;
                         writeln!(
                             message,
                             "- [{name}](https://github.com/{repo}/pull\
-                             /{pr}/checks?check_run_id={id})"
+                             /{pr}/checks?check_run_id={id})",
+                            name = check.run.name,
+                            repo = ctx.repo,
+                            pr = ctx.pr.number,
+                            id = check.run.id,
                         )
                         .ok();
                     }
@@ -520,8 +537,8 @@ async fn post_review_comment(
             }
 
             let missing_explanation = other_versions.has_new_package()
-                && (!pr.body.contains("  - Explanation:")
-                    || pr.body.contains("`YOUR EXPLANATION`"));
+                && (!ctx.pr.body.contains("  - Explanation:")
+                    || ctx.pr.body.contains("`YOUR EXPLANATION`"));
             if missing_explanation {
                 message.push_str(
                     "\nThis PR adds new packages, please provide an explanation for the package name:\n\
@@ -561,14 +578,13 @@ async fn post_review_comment(
     });
 
     // Delete previous comment.
-    let previous_comment = previous_comments.iter().find(|comment| {
-        comment.user.login == "typst-package-check[bot]"
-            && comment.body.trim().starts_with(COMMENT_TAG_REVIEW)
+    let previous_comments = ctx.previous_comments.iter().filter(|comment| {
+        ctx.app.is_user(&comment.user) && comment.body.trim().starts_with(COMMENT_TAG_REVIEW)
     });
-    if let Some(comment) = previous_comment {
+    for comment in previous_comments {
         debug!("Deleting old review comment, id: {:?}", comment.id);
         api_client
-            .delete_pr_comment(repo, pr.number, comment.id)
+            .delete_pr_comment(&ctx.repo, comment.id)
             .await
             .error(
                 Code::GithubApiPullCommentsDelete,
@@ -580,7 +596,11 @@ async fn post_review_comment(
     if let Some(message) = comment {
         debug!("Posting review comment, message: {message:?}");
         api_client
-            .post_pr_comment(repo, pr.number, format!("{COMMENT_TAG_REVIEW}\n{message}"))
+            .post_pr_comment(
+                &ctx.repo,
+                ctx.pr.number,
+                format!("{COMMENT_TAG_REVIEW}\n{message}"),
+            )
             .await
             .error(
                 Code::GithubApiPullCommentsPost,
@@ -598,14 +618,12 @@ async fn post_review_comment(
 /// markdown comments in a specific format.
 async fn post_different_authors_comment(
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
-    previous_comments: &[Comment],
+    ctx: &Context,
     mut different_authors: DifferentPackageAuthors,
 ) -> Result<()> {
     let mut pinged_author_packages = HashSet::new();
-    for comment in previous_comments.iter() {
-        if comment.user.login != "typst-package-check[bot]" {
+    for comment in ctx.previous_comments.iter() {
+        if ctx.app.is_user(&comment.user) {
             continue;
         }
         let Some(comment) = comment.body.trim().strip_prefix(COMMENT_TAG_AUTHOR) else {
@@ -662,7 +680,7 @@ async fn post_different_authors_comment(
 
         debug!("Posting author comment, message: {message:?}");
         api_client
-            .post_pr_comment(repo, pr.number, message)
+            .post_pr_comment(&ctx.repo, ctx.pr.number, message)
             .await
             .error(
                 Code::GithubApiPullCommentsPost,

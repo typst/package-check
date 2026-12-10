@@ -378,6 +378,7 @@ codes! {
     GitIo = "git/io"
     GitUtf8 = "git/utf-8"
 
+    GithubApiApp = "github/api/app"
     GithubApiPullUpdate = "github/api/pull/update"
     GithubApiPullCommentsList = "github/api/pull/comment/list"
     GithubApiPullCommentsPost = "github/api/pull/comment/post"
