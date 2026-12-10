@@ -1,4 +1,4 @@
-use std::fmt::Write as _;
+use std::fmt::{Display, Write as _};
 use std::range::Range;
 
 use typst::syntax::{DiagSpan, FileId, RootedPath, VirtualRoot};
@@ -14,11 +14,13 @@ pub trait TryExt<T> {
     fn error(self, code: Code, message: impl Into<String>) -> Result<T>;
 }
 
-impl<T, E> TryExt<T> for std::result::Result<T, E> {
+impl<T, E: Display> TryExt<T> for std::result::Result<T, E> {
     fn error(self, code: Code, message: impl Into<String>) -> Result<T> {
         match self {
             std::result::Result::Ok(t) => Ok(t),
-            std::result::Result::Err(_) => Err(Diagnostic::error(code).with_message(message)),
+            std::result::Result::Err(err) => Err(Diagnostic::error(code)
+                .with_message(message)
+                .with_hint(err.to_string())),
         }
     }
 }

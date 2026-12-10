@@ -1,5 +1,6 @@
+use std::ffi::OsStr;
 use std::fmt::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use codespan_reporting::files::Files;
 use indexmap::map::Entry;
@@ -12,6 +13,7 @@ use typst::syntax::package::{PackageSpec, PackageVersion, VersionlessPackageSpec
 use crate::check::codes::{self, Code, Output};
 use crate::check::diagnostics::{Diagnostic, Docs, Severity};
 use crate::check::{Result, TryExt, all_checks};
+use crate::github::api::app::{Application, ApplicationId};
 use crate::github::api::check::{Annotation, AnnotationLevel, CheckRun, CheckRunOutput};
 use crate::github::api::pr::{Comment, PullRequest, PullRequestUpdate};
 use crate::github::api::{AuthInstallation, AuthJwt, GitHub, RepositoryId};
@@ -30,7 +32,7 @@ const COMMENT_TAG_REVIEW: &str = "<!-- package-check-comment-review -->";
 #[derive(Clone)]
 pub struct AppState {
     pub private_key: String,
-    pub app_id: String,
+    pub app: ApplicationId,
     pub workspace: Workspace,
 }
 
@@ -42,7 +44,7 @@ impl AppState {
             return Err(());
         };
 
-        let claims = Claims::create(Duration::from_mins(10)).with_issuer(&self.app_id);
+        let claims = Claims::create(Duration::from_mins(10)).with_issuer(self.app.id);
         let Ok(token) = private_key.sign(claims) else {
             warn!("Couldn't sign JWT claims.");
             return Err(());
@@ -55,17 +57,26 @@ impl AppState {
     }
 }
 
+struct Context {
+    repo: RepositoryId,
+    pr: PullRequest,
+    app: Application,
+    previous_comments: Vec<Comment>,
+}
+
 pub async fn run_action(
     workspace: &Workspace,
     packages_repo: &PackagesRepo,
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
+    repo: RepositoryId,
+    pr: PullRequest,
+    app: Application,
 ) -> Result<()> {
-    let kind = check_pr(workspace, packages_repo, api_client, repo, pr).await?;
+    let kind = check_pr(workspace, packages_repo, api_client, &repo, &pr).await?;
 
+    // Fetch some more information.
     let previous_comments = api_client
-        .list_pr_comments(repo, pr.number)
+        .list_pr_comments(&repo, pr.number)
         .await
         .map_err(|err| {
             Diagnostic::error(Code::GithubApiPullCommentsList).with_message(format!(
@@ -73,25 +84,31 @@ pub async fn run_action(
                 pr.number,
             ))
         })?;
+    let ctx = Context {
+        repo,
+        pr,
+        app,
+        previous_comments,
+    };
 
     // Update PR
-    update_pr(api_client, repo, pr, &kind).await?;
+    update_pr(api_client, &ctx, &kind).await?;
 
     // Review comment
-    post_review_comment(api_client, repo, pr, &previous_comments, &kind).await?;
+    post_review_comment(api_client, &ctx, &kind).await?;
 
     // Authors comment
     if let PrKind::Packages {
         different_authors, ..
     } = kind
     {
-        post_different_authors_comment(api_client, repo, pr, &previous_comments, different_authors)
-            .await?;
+        post_different_authors_comment(api_client, &ctx, different_authors).await?;
     }
 
     Ok(())
 }
 
+#[derive(Debug)]
 struct Touched {
     outside_of_packages: bool,
     /// Files that are withing `packages/`, but not recognized as package files.
@@ -145,7 +162,10 @@ fn touched_package(file: &Path) -> std::result::Result<PackageSpec, Option<PathB
                 .expect("git output has been parsed as a string")
         })
     };
-    let misplaced = |i| Err(Some(file.components().take(i).collect()));
+    let misplaced = |i| {
+        let dots = (file.components().count() > i).then_some(Component::Normal(OsStr::new("...")));
+        Err(Some(file.components().take(i).chain(dots).collect()))
+    };
 
     let Some("packages") = next() else {
         return Err(None);
@@ -212,12 +232,10 @@ async fn check_pr(
     repo: &RepositoryId,
     pr: &PullRequest,
 ) -> Result<PrKind> {
+    debug!("Checking PR {}", pr.number);
+
     let touched = touched(packages_repo)?;
-    debug!(
-        "This commit touched the following packages: {:#?}",
-        touched.packages
-    );
-    debug!("This commit is linked to PR {}", pr.number);
+    debug!("Touched: {touched:#?}");
 
     if touched.outside_of_packages {
         return if touched.inside_of_packages() {
@@ -234,8 +252,11 @@ async fn check_pr(
     }
 
     let other_versions = other_package_versions(workspace, &touched)?;
+    debug!("Other package versions: {other_versions:#?}");
+
     let different_authors =
         different_package_authors(api_client, packages_repo, pr, repo, &other_versions).await?;
+    debug!("Different authors: {different_authors:#?}");
 
     // Run checks in parallel.
     let mut tasks = Vec::with_capacity(touched.packages.len());
@@ -268,6 +289,7 @@ async fn check_pr(
                 "Failed to create a new check run",
             )?;
 
+        debug!("{package}: run = {run:#?}, output = {output:#?}");
         checks.push(CheckedPackage { run, output });
     }
 
@@ -279,7 +301,7 @@ async fn check_pr(
     })
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct OtherPackageVersions(IndexMap<VersionlessPackageSpec, IndexSet<PackageVersion>>);
 
 impl OtherPackageVersions {
@@ -321,7 +343,7 @@ fn other_package_versions(
     Ok(OtherPackageVersions(other_package_versions))
 }
 
-type DifferentPackageAuthors = IndexMap<String, Vec<PackageSpec>>;
+type DifferentPackageAuthors = IndexMap<String, Vec<(PackageSpec, usize)>>;
 
 /// Packages that have previously been published by different authors.
 async fn different_package_authors(
@@ -358,7 +380,7 @@ async fn different_package_authors(
                 different_authors
                     .entry(prev_author)
                     .or_default()
-                    .push(package.clone().at(latest));
+                    .push((package.clone().at(latest), previous_pr.number));
             }
         }
     }
@@ -368,8 +390,7 @@ async fn different_package_authors(
 
 async fn update_pr(
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
+    ctx: &Context,
     kind: &PrKind,
 ) -> Result<()> {
     // Update title
@@ -385,7 +406,7 @@ async fn update_pr(
             write!(expected, "{}:{}", p.name, p.version).ok();
         }
 
-        if pr.title != expected {
+        if ctx.pr.title != expected {
             title = Some(expected);
         }
     }
@@ -412,7 +433,7 @@ async fn update_pr(
 
             has_staff_override = checks.iter().any(|c| c.has_staff_override());
 
-            let no_misplaced = !touched.misplaced_package_files.is_empty();
+            let no_misplaced = touched.misplaced_package_files.is_empty();
             let all_passed = checks.iter().all(|c| c.passed());
             waiting_on_review = no_misplaced && all_passed;
             waiting_on_author = Some(!waiting_on_review);
@@ -420,7 +441,7 @@ async fn update_pr(
     }
 
     let labels = {
-        let mut labels = IndexSet::from_iter(pr.labels.iter().map(|l| l.name.clone()));
+        let mut labels = IndexSet::from_iter(ctx.pr.labels.iter().map(|l| l.name.clone()));
 
         // Make sure the managed labels are ordered the same way.
         let mut i = 0;
@@ -441,7 +462,7 @@ async fn update_pr(
             set_label("waiting-on-author", waiting);
         }
 
-        let changed = pr.labels.iter().map(|l| &l.name).ne(labels.iter());
+        let changed = ctx.pr.labels.iter().map(|l| &l.name).ne(labels.iter());
         changed.then_some(labels)
     };
 
@@ -449,7 +470,11 @@ async fn update_pr(
     // Only update the PR, if needed.
     if title.is_some() || labels.is_some() {
         api_client
-            .update_pull_request(repo, pr.number, PullRequestUpdate { title, labels })
+            .update_pull_request(
+                &ctx.repo,
+                ctx.pr.number,
+                PullRequestUpdate { title, labels },
+            )
             .await
             .error(Code::GithubApiPullUpdate, "Failed to update pull request")?;
     }
@@ -460,9 +485,7 @@ async fn update_pr(
 /// Delete the previous review comment and post a new one.
 async fn post_review_comment(
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
-    previous_comments: &[Comment],
+    ctx: &Context,
     kind: &PrKind,
 ) -> Result<()> {
     let comment = match kind {
@@ -499,13 +522,14 @@ async fn post_review_comment(
 
                 for check in checks {
                     if !check.passed() {
-                        let pr = pr.number;
-                        let name = &check.run.name;
-                        let id = check.run.id;
                         writeln!(
                             message,
                             "- [{name}](https://github.com/{repo}/pull\
-                             /{pr}/checks?check_run_id={id})"
+                             /{pr}/checks?check_run_id={id})",
+                            name = check.run.name,
+                            repo = ctx.repo,
+                            pr = ctx.pr.number,
+                            id = check.run.id,
                         )
                         .ok();
                     }
@@ -520,8 +544,8 @@ async fn post_review_comment(
             }
 
             let missing_explanation = other_versions.has_new_package()
-                && (!pr.body.contains("  - Explanation:")
-                    || pr.body.contains("`YOUR EXPLANATION`"));
+                && (!ctx.pr.body.contains("  - Explanation:")
+                    || ctx.pr.body.contains("`YOUR EXPLANATION`"));
             if missing_explanation {
                 message.push_str(
                     "\nThis PR adds new packages, please provide an explanation for the package name:\n\
@@ -561,14 +585,13 @@ async fn post_review_comment(
     });
 
     // Delete previous comment.
-    let previous_comment = previous_comments.iter().find(|comment| {
-        comment.user.login == "typst-package-check[bot]"
-            && comment.body.trim().starts_with(COMMENT_TAG_REVIEW)
+    let previous_comments = ctx.previous_comments.iter().filter(|comment| {
+        ctx.app.is_user(&comment.user) && comment.body.trim().starts_with(COMMENT_TAG_REVIEW)
     });
-    if let Some(comment) = previous_comment {
+    for comment in previous_comments {
         debug!("Deleting old review comment, id: {:?}", comment.id);
         api_client
-            .delete_pr_comment(repo, pr.number, comment.id)
+            .delete_pr_comment(&ctx.repo, comment.id)
             .await
             .error(
                 Code::GithubApiPullCommentsDelete,
@@ -580,7 +603,11 @@ async fn post_review_comment(
     if let Some(message) = comment {
         debug!("Posting review comment, message: {message:?}");
         api_client
-            .post_pr_comment(repo, pr.number, format!("{COMMENT_TAG_REVIEW}\n{message}"))
+            .post_pr_comment(
+                &ctx.repo,
+                ctx.pr.number,
+                format!("{COMMENT_TAG_REVIEW}\n{message}"),
+            )
             .await
             .error(
                 Code::GithubApiPullCommentsPost,
@@ -598,14 +625,12 @@ async fn post_review_comment(
 /// markdown comments in a specific format.
 async fn post_different_authors_comment(
     api_client: &GitHub<AuthInstallation>,
-    repo: &RepositoryId,
-    pr: &PullRequest,
-    previous_comments: &[Comment],
+    ctx: &Context,
     mut different_authors: DifferentPackageAuthors,
 ) -> Result<()> {
     let mut pinged_author_packages = HashSet::new();
-    for comment in previous_comments.iter() {
-        if comment.user.login != "typst-package-check[bot]" {
+    for comment in ctx.previous_comments.iter() {
+        if !ctx.app.is_user(&comment.user) {
             continue;
         }
         let Some(comment) = comment.body.trim().strip_prefix(COMMENT_TAG_AUTHOR) else {
@@ -621,7 +646,7 @@ async fn post_different_authors_comment(
                 "Expected comment tag with list of packages",
             )?;
 
-        for package in list.trim().split(' ') {
+        for package in list.split_whitespace() {
             let spec = package.parse::<PackageSpec>().error(
                 Code::GithubApiPullCommentsTag,
                 "Invalid package spec in comment tag",
@@ -629,10 +654,11 @@ async fn post_different_authors_comment(
             pinged_author_packages.insert(spec);
         }
     }
+    debug!("Already pinged author packages: {pinged_author_packages:#?}");
 
     // Filter out packages, for which an author has already been pinged.
     different_authors.retain(|_, packages| {
-        packages.retain(|package| !pinged_author_packages.contains(package));
+        packages.retain(|(package, _)| !pinged_author_packages.contains(package));
         !packages.is_empty()
     });
 
@@ -641,7 +667,7 @@ async fn post_different_authors_comment(
 
         // Tags
         let mut message = format!("{COMMENT_TAG_AUTHOR}\n<!--");
-        for p in different_authors.values().flatten() {
+        for (p, _) in different_authors.values().flatten() {
             write!(message, " {p}").ok();
         }
         message.push_str(" -->\n");
@@ -649,20 +675,27 @@ async fn post_different_authors_comment(
         // Message
         for (author, packages) in different_authors.iter() {
             writeln!(message, "@{author} You released these packages:").ok();
-            for package in packages.iter() {
-                writeln!(message, "- {}:{}", package.name, package.version).ok();
+            for (package, pr_nr) in packages.iter() {
+                writeln!(
+                    message,
+                    "- [{package}](https://github.com/{}/pull/{pr_nr})",
+                    ctx.repo
+                )
+                .ok();
             }
-            message.push_str(
-                "If you want this update to be merged, \
-                 please leave a comment stating so. \
-                 Without your permission, the pull request \
-                 will not be merged.\n\n",
-            );
+            message.push_str("\n");
         }
+
+        message.push_str(
+            "If you want this update to be merged, \
+             please leave a comment stating so. \
+             Without your permission, the pull request \
+             will not be merged.\n",
+        );
 
         debug!("Posting author comment, message: {message:?}");
         api_client
-            .post_pr_comment(repo, pr.number, message)
+            .post_pr_comment(&ctx.repo, ctx.pr.number, message)
             .await
             .error(
                 Code::GithubApiPullCommentsPost,
@@ -673,6 +706,7 @@ async fn post_different_authors_comment(
     Ok(())
 }
 
+#[derive(Debug)]
 struct CheckedPackage {
     run: CheckRun,
     output: Option<Output>,
@@ -766,7 +800,7 @@ fn summary(
     writeln!(
         summary,
         "Our bots have automatically run some checks on your packages. \
-         They found {errors} error{}, {warnings} warning{}, and {notes} notes{}.\n",
+         They found {errors} error{}, {warnings} warning{}, and {notes} note{}.\n",
         plural(errors),
         plural(warnings),
         plural(notes),
@@ -844,7 +878,7 @@ fn write_summary_diagnostic(
     };
     let code = diag.code.ty().as_str();
     f.write_str("- ")?;
-    if diag.code.data().is_some() {
+    if !diag.code.ty().overridable().never() {
         f.write_str("[overridable] ")?;
     };
     write!(f, "**{severity}** [`{code}`]")?;
