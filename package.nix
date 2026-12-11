@@ -14,7 +14,7 @@ rustPlatform.buildRustPackage {
   src = ./.;
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ openssl ];
-  cargoHash = "sha256-ux/5X6Ew39/6vX6bNPwtbhb2cQ3u9Hqq3xszKNMD5fc=";
+  cargoHash = "sha256-27XOvtQfE+lXDmh4qs2CZ3XQ2lv0SwVHlacfItpYJg4=";
   # Don't run `cargo test`, as there are no tests to run.
   doCheck = false;
 
