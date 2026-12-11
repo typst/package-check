@@ -1,3 +1,3 @@
 fatal error [manifest/package/missing] in `typst.toml`: Missing required `[package]` table
-= hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md
+= hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md
 

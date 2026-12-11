@@ -375,9 +375,8 @@ macro_rules! docs {
     }
 }
 
-// TODO: pin to final ref
 docs! {
-    "https://github.com/typst/packages/blob/e348106/docs/";
+    "https://github.com/typst/packages/blob/c18e586/docs/";
 
     MANIFEST               = "manifest.md"
     PACKAGE                = "manifest.md#package-metadata"

@@ -4,7 +4,7 @@
 9 │ #let beTter_suPreSs_ThIs = "please don't"
   │      ^^^^^^^^^^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 warning[unused/lint/override]: This lint does not need to be allowed
    ┌─ typst.toml:19:0
@@ -18,7 +18,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 13 │ #let UPPER-KEBAB-CASE_ = "not allowed"
    │      ^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[src/kebab-case]: `_kebab-case` is not in kebab-case
    ┌─ lib.typ:12:5
@@ -26,7 +26,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 12 │ #let _kebab-case = "not allowed"
    │      ^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[src/kebab-case]: `_private` is not in kebab-case
    ┌─ lib.typ:11:5
@@ -34,7 +34,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 11 │ #let _private = "not allowed"
    │      ^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[src/kebab-case]: `PascalCase` is not in kebab-case
   ┌─ lib.typ:7:5
@@ -42,7 +42,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 7 │ #let PascalCase = "not allowed"
   │      ^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[src/kebab-case]: `camelCase` is not in kebab-case
   ┌─ lib.typ:6:5
@@ -50,7 +50,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 6 │ #let camelCase = "not allowed"
   │      ^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[src/kebab-case]: `UPPER_SNAKE_CASE` is not in kebab-case
   ┌─ lib.typ:5:5
@@ -58,7 +58,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 5 │ #let UPPER_SNAKE_CASE = "not allowed"
   │      ^^^^^^^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[src/kebab-case]: `snake_case` is not in kebab-case
   ┌─ lib.typ:4:5
@@ -66,7 +66,7 @@ warning[unused/lint/override]: This lint does not need to be allowed
 4 │ #let snake_case = "not allowed"
   │      ^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 error[readme/example/error]: Readme math example error:
 missing argument: lower
@@ -76,7 +76,7 @@ missing argument: lower
    │   ^^^^^^^^
    │
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[readme/example/error]: Readme code example error:
 cannot add integer and boolean
@@ -86,7 +86,7 @@ cannot add integer and boolean
    │  ^^^^^^^^^
    │
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[readme/example/error]: Readme example error:
 unknown variable: unknown-function
@@ -97,7 +97,7 @@ unknown variable: unknown-function
    │
    = hint: if you meant to use subtraction, try adding spaces around the minus sign: `unknown - function`
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[readme/example/error]: Readme example error:
 invalid number suffix: `lalalalala`
@@ -107,7 +107,7 @@ invalid number suffix: `lalalalala`
    │                ^^^^^^^^^^^
    │
    = hint: This readme example was tagged `no-run`, in order to also ignore syntax errors use `ignore`
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[readme/example/error]: Readme example error:
 unclosed delimiter
@@ -117,7 +117,7 @@ unclosed delimiter
    │            ^
    │
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[readme/example/attribute/unknown]: Unknown readme example attribute: `alskdfjlksadj`
    ┌─ README.md:47:3
@@ -126,7 +126,7 @@ error[readme/example/attribute/unknown]: Unknown readme example attribute: `alsk
    │    ^^^^^^^^^^^^^^^^^
    │
    = hint: Available attributes are `no-run` and `ignore`
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[readme/example/attribute/multiple]: Readme example has multiple attributes
    ┌─ README.md:43:3
@@ -135,7 +135,7 @@ error[readme/example/attribute/multiple]: Readme example has multiple attributes
    │    ^^^^^^^^^^^^^^^^^
    │
    = hint: Only one attribute can be specified
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[manifest/template/thumbnail/not-found]: This file does not exist.
    ┌─ typst.toml:10:12
@@ -143,7 +143,7 @@ error[manifest/template/thumbnail/not-found]: This file does not exist.
 10 │ thumbnail = "missing.png"
    │             ^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md#templates
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#templates
 
 error[manifest/tool/package-check/targets/empty]: The `targets` list must be non-empty
    ┌─ typst.toml:16:10
@@ -151,8 +151,8 @@ error[manifest/tool/package-check/targets/empty]: The `targets` list must be non
 16 │ targets = []
    │           ^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md#targets
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#targets
 
 9 errors, 8[+1 allowed] warnings, and 0 notes
-hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/e348106/docs/manifest.md#lints
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 

@@ -4,7 +4,7 @@
 396 │   set table(fill: (none_, y) => if calc.odd(y) { self.fill.table.cell }, stroke: none)
     │                    ^^^^^
     │
-    = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+    = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 [overridable] warning[size/large]: This file is quite large (1mb).
   ┌─ assets/paper/toa.jpg:1:0
@@ -13,8 +13,8 @@
   │ ^
   │
   = hint: If it is not required to use the package, i.e. it is a documentation file, or part of an example, it should be added to `exclude` in your `typst.toml`.
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/tips.md#what-to-commit-what-to-exclude
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/files.md#package-size
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/files.md#package-size
 
 [overridable] warning[size/large]: This file is quite large (1mb).
   ┌─ assets/paper/default.jpg:1:0
@@ -23,8 +23,8 @@
   │ ^
   │
   = hint: If it is not required to use the package, i.e. it is a documentation file, or part of an example, it should be added to `exclude` in your `typst.toml`.
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/tips.md#what-to-commit-what-to-exclude
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/files.md#package-size
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/files.md#package-size
 
 [overridable] warning[readme/link/repo/default-branch]: GitHub URL links to default branch: `https://github.com/sa1g/dnd-typst-template/tree/master/fonts`.
 
@@ -38,7 +38,7 @@ Alternatively you can also link to a local file. This is  preferred if the linke
 38 │ They can be found in [/fonts](https://github.com/sa1g/dnd-typst-template/tree/master/fonts) folder of the repository.
    │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#linking-resources
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#linking-resources
 
 error[readme/example/error]: Readme example error:
 failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
@@ -48,7 +48,7 @@ failed to download package (All packages are supposed to be present in the `pack
   │         ^^^^^^^^^^^^^^^^^^^^^^^
   │
   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/documentation.md#examples
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 error[compile/error]: Compile error:
 failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
@@ -73,7 +73,7 @@ Make sure to commit all linked files and possibly add them to the `exclude` list
   │                                                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   │
   = hint: The link `github.com/sa1g/dnd-typst-template` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/tips.md#what-to-commit-what-to-exclude
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
 
 4 errors, 4 warnings, and 0 notes
 
