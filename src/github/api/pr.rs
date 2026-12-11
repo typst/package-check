@@ -84,20 +84,6 @@ impl GitHub<AuthInstallation> {
         Ok(prs)
     }
 
-    pub async fn delete_pr_comment(
-        &self,
-        repo: &RepositoryId,
-        CommentId(id): CommentId,
-    ) -> Result<(), ApiError> {
-        self.delete(format!("repos/{repo}/issues/comments/{id}"))
-            .send()
-            .await?
-            .expect_success()
-            .await?;
-
-        Ok(())
-    }
-
     pub async fn post_pr_comment(
         &self,
         repo: &RepositoryId,
