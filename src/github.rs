@@ -26,6 +26,7 @@ pub mod git;
 
 const MAX_ANNOTATIONS: usize = 50;
 const COMMENT_TAG_AUTHOR: &str = "<!-- package-check-comment-author -->";
+const COMMENT_TAG_EXPLANATION: &str = "<!-- package-check-comment-explanation -->";
 const COMMENT_TAG_REVIEW: &str = "<!-- package-check-comment-review -->";
 
 /// Application configuration, read from .env file.
@@ -98,11 +99,9 @@ pub async fn run_action(
     post_review_comment(api_client, &ctx, &kind).await?;
 
     // Authors comment
-    if let PrKind::Packages {
-        different_authors, ..
-    } = kind
-    {
+    if let PrKind::Packages(_, other_versions, different_authors, _) = kind {
         post_different_authors_comment(api_client, &ctx, different_authors).await?;
+        post_name_explanation_comment(api_client, &ctx, &other_versions).await?;
     }
 
     Ok(())
@@ -204,12 +203,12 @@ enum PrKind {
     Misplaced(IndexSet<PathBuf>),
     /// Changes inside the `packages/` directory, with at least one correctly
     /// placed package.
-    Packages {
-        touched: Touched,
-        other_versions: OtherPackageVersions,
-        different_authors: DifferentPackageAuthors,
-        checks: Vec<CheckedPackage>,
-    },
+    Packages(
+        Touched,
+        OtherPackageVersions,
+        DifferentPackageAuthors,
+        Vec<CheckedPackage>,
+    ),
 }
 impl PrKind {
     /// The PR in its current state is invalid. Either because it changes too
@@ -220,7 +219,7 @@ impl PrKind {
             PrKind::Meta => false,
             PrKind::Mixed(_) => true,
             PrKind::Misplaced(_) => true,
-            PrKind::Packages { touched, .. } => !touched.misplaced_package_files.is_empty(),
+            PrKind::Packages(touched, ..) => !touched.misplaced_package_files.is_empty(),
         }
     }
 }
@@ -293,12 +292,12 @@ async fn check_pr(
         checks.push(CheckedPackage { run, output });
     }
 
-    Ok(PrKind::Packages {
+    Ok(PrKind::Packages(
         touched,
         other_versions,
         different_authors,
         checks,
-    })
+    ))
 }
 
 #[derive(Debug, Default)]
@@ -395,7 +394,7 @@ async fn update_pr(
 ) -> Result<()> {
     // Update title
     let mut title = None;
-    if let PrKind::Packages { touched, .. } = &kind {
+    if let PrKind::Packages(touched, ..) = &kind {
         let mut expected = String::new();
         for (i, p) in touched.packages.iter().enumerate() {
             if i > 0 {
@@ -422,12 +421,7 @@ async fn update_pr(
         PrKind::Mixed(_) | PrKind::Misplaced(_) => {
             waiting_on_author = Some(true);
         }
-        PrKind::Packages {
-            touched,
-            other_versions,
-            checks,
-            ..
-        } => {
+        PrKind::Packages(touched, other_versions, _, checks) => {
             has_new_packages = other_versions.has_new_package();
             has_updated_packages = other_versions.has_updated_package();
 
@@ -501,12 +495,7 @@ async fn post_review_comment(
             Some((message, &touched.misplaced_package_files))
         }
         PrKind::Misplaced(misplaced) => Some(("".to_string(), misplaced)),
-        PrKind::Packages {
-            touched,
-            other_versions,
-            checks,
-            ..
-        } => {
+        PrKind::Packages(touched, _, _, checks) => {
             let misplaced = &touched.misplaced_package_files;
 
             let mut message = String::new();
@@ -540,25 +529,6 @@ async fn post_review_comment(
                      Once the automated checks pass a human being will review this PR.\n\n\
                      If you think there is an issue with the package check, please write \
                      a message and ping us by including `@typst/package-review`\n",
-                );
-            }
-
-            let body = ctx.pr.body.as_deref().unwrap_or_default();
-            let missing_explanation = other_versions.has_new_package()
-                && (!body.contains("  - Explanation:") || body.contains("`YOUR EXPLANATION`"));
-            if missing_explanation {
-                message.push_str(
-                    "\nThis PR adds new packages, please provide an explanation for the package name:\n\
-                     > Please write one or two sentences explaining:\n\
-                     > 1. the name of your package, if necessary, e.g:\n\
-                     >   > Pergamon was an ancient Greek city state in Asia Minor. \
-                         Its library was second only to the Library of Alexandria around 200 BC.\n\
-                     > 2. why it isn't too canonical/descriptive and complies \
-                         with the naming rules, e.g:\n\
-                     >   - The name is a related but creative term\n\
-                     >   - The name is a neologism combining the words … and …\n\
-                     >   - The name contains a non-descriptive prefix\n\
-                     >   - The package is official ⇒ an email needs to be sent to hello@typst.app\n",
                 );
             }
 
@@ -683,7 +653,7 @@ async fn post_different_authors_comment(
                 )
                 .ok();
             }
-            message.push_str("\n");
+            message.push('\n');
         }
 
         message.push_str(
@@ -704,6 +674,55 @@ async fn post_different_authors_comment(
     }
 
     Ok(())
+}
+
+/// Request a package name explanation.
+async fn post_name_explanation_comment(
+    api_client: &GitHub<AuthInstallation>,
+    ctx: &Context,
+    other_versions: &OtherPackageVersions,
+) -> Result<()> {
+    if !other_versions.has_new_package() {
+        debug!("The PR doesn't require a package name explanation");
+        return Ok(());
+    }
+    let body = ctx.pr.body.as_deref().unwrap_or_default();
+    if body.contains("- Explanation:") && !body.contains("`YOUR EXPLANATION`") {
+        debug!("The PR description has a package name explanation");
+        return Ok(());
+    }
+
+    let previous_comment = ctx.previous_comments.iter().any(|comment| {
+        ctx.app.is_user(&comment.user) && comment.body.trim().starts_with(COMMENT_TAG_EXPLANATION)
+    });
+    if previous_comment {
+        debug!("Already posted explanation comment");
+        return Ok(());
+    }
+
+    let message = format!(
+        "{COMMENT_TAG_EXPLANATION}\n\
+             This PR adds new packages, please provide an explanation for the package name:\n\
+             > Please write one or two sentences explaining:\n\
+             > 1. the name of your package, if necessary, e.g:\n\
+             >   > Pergamon was an ancient Greek city state in Asia Minor. \
+                 Its library was second only to the Library of Alexandria around 200 BC.\n\
+             > 2. why it isn't too canonical/descriptive and complies \
+                 with the naming rules, e.g:\n\
+             >   - The name is a related but creative term\n\
+             >   - The name is a neologism combining the words … and …\n\
+             >   - The name contains a non-descriptive prefix\n\
+             >   - The package is official ⇒ an email needs to be sent to hello@typst.app\n",
+    );
+
+    debug!("Posting explanation comment, message: {message:?}");
+    api_client
+        .post_pr_comment(&ctx.repo, ctx.pr.number, message)
+        .await
+        .error(
+            Code::GithubApiPullCommentsPost,
+            "Failed to post PR explanation comment",
+        )
 }
 
 #[derive(Debug)]
