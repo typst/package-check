@@ -4,7 +4,7 @@
 68 │       let y_pad = 3pt
    │           ^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/typst.md#writing-high-quality-typst-files
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
 
 warning[files/ignored]: This file won't be present in the bundled package because of an ignore file, such as `.gitignore` or `.ignore`.
   ┌─ inc/cell_press_logo.pdf:1:0
@@ -14,7 +14,7 @@ warning[files/ignored]: This file won't be present in the bundled package becaus
   │
   = hint: If this is intentional and the file is used for documentation and linked in the readme, consider explicitly adding it to the `exclude` list.
      If not, consider removing it or updating the ignore file.
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/tips.md#what-to-commit-what-to-exclude
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
 
 warning[exclude/thumbnail]: The template thumbnail is automatically excluded
    ┌─ typst.toml:17:12
@@ -22,7 +22,7 @@ warning[exclude/thumbnail]: The template thumbnail is automatically excluded
 17 │ thumbnail = "inc/thumbnail.png"
    │             ^^^^^^^^^^^^^^^^^^^
    │
-   = hint: See https://github.com/typst/packages/blob/e348106/docs/tips.md#what-to-commit-what-to-exclude
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
 
 [overridable] warning[manifest/package/description/typst]: The `description` field should generally not contain the word `Typst`, unless this package actually has to do with Typst itself or its ecosystem
   ┌─ typst.toml:7:14
@@ -30,7 +30,7 @@ warning[exclude/thumbnail]: The template thumbnail is automatically excluded
 7 │ description = "Unofficial Cell Press template for Typst."
   │               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   │
-  = hint: See https://github.com/typst/packages/blob/e348106/docs/manifest.md#writing-a-good-description
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#writing-a-good-description
 
 error[compile/error]: Compile error:
 failed to load file (This file exists but is ignored from your package.)
