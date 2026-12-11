@@ -543,9 +543,9 @@ async fn post_review_comment(
                 );
             }
 
+            let body = ctx.pr.body.as_deref().unwrap_or_default();
             let missing_explanation = other_versions.has_new_package()
-                && (!ctx.pr.body.contains("  - Explanation:")
-                    || ctx.pr.body.contains("`YOUR EXPLANATION`"));
+                && (!body.contains("  - Explanation:") || body.contains("`YOUR EXPLANATION`"));
             if missing_explanation {
                 message.push_str(
                     "\nThis PR adds new packages, please provide an explanation for the package name:\n\

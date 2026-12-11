@@ -12,8 +12,7 @@ pub struct PullRequestEvent {
 pub struct PullRequest {
     pub number: usize,
     pub title: String,
-    #[serde(default)]
-    pub body: String,
+    pub body: Option<String>,
     pub user: User,
     pub head: Commit,
     pub labels: Vec<Label>,
