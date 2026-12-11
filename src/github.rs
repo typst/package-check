@@ -554,20 +554,7 @@ async fn post_review_comment(
         message
     });
 
-    // Delete previous comment.
-    let previous_comments = ctx.previous_comments.iter().filter(|comment| {
-        ctx.app.is_user(&comment.user) && comment.body.trim().starts_with(COMMENT_TAG_REVIEW)
-    });
-    for comment in previous_comments {
-        debug!("Deleting old review comment, id: {:?}", comment.id);
-        api_client
-            .delete_pr_comment(&ctx.repo, comment.id)
-            .await
-            .error(
-                Code::GithubApiPullCommentsDelete,
-                "Failed to delete previous PR review comment",
-            )?;
-    }
+    // TODO: Minimize previous comments
 
     // Post new comment.
     if let Some(message) = comment {
