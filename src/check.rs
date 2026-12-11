@@ -78,6 +78,10 @@ pub fn offline_checks(
         let template_dir = manifest.template_path().expect("template dir");
         diags.extend(template_diags, template_dir);
     }
+
+    // Readme examples may read excluded files directly, but not through the
+    // package world.
+    let worlds = worlds.map(|w| w.for_examples());
     for example in readme.iter().flat_map(|r| r.examples.iter()) {
         readme::check_example(&mut diags, &manifest, &worlds.package, example);
     }
