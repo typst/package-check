@@ -47,6 +47,9 @@ failed to download package (All packages are supposed to be present in the `pack
 3 │ #import "@preview/transl:0.1.1": transl
   │         ^^^^^^^^^^^^^^^^^^^^^^^
   │
+  = while importing `config.typ` at @preview/mythographer-5e:0.0.1/lib/template.typ:1:2
+  = while importing `template.typ` at @preview/mythographer-5e:0.0.1/lib/exports.typ:1:2
+  = while importing `lib/exports.typ` at @preview/mythographer-5e:0.0.1/lib.typ:1:2
   = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
   = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
@@ -56,6 +59,11 @@ failed to download package (All packages are supposed to be present in the `pack
   │
 3 │ #import "@preview/transl:0.1.1": transl
   │         ^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = while importing `config.typ` at @preview/mythographer-5e:0.0.1/lib/template.typ:1:2
+  = while importing `template.typ` at @preview/mythographer-5e:0.0.1/lib/exports.typ:1:2
+  = while importing `lib/exports.typ` at @preview/mythographer-5e:0.0.1/lib.typ:1:2
+  = while importing `@preview/mythographer-5e:0.0.1` at TheDarkTypst.typ:1:2
 
 error[compile/error]: Compile error:
 failed to download package (All packages are supposed to be present in the `packages` repository, or in the local cache.)
@@ -63,6 +71,10 @@ failed to download package (All packages are supposed to be present in the `pack
   │
 3 │ #import "@preview/transl:0.1.1": transl
   │         ^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = while importing `config.typ` at lib/template.typ:1:2
+  = while importing `template.typ` at lib/exports.typ:1:2
+  = while importing `lib/exports.typ` at lib.typ:1:2
 
 error[readme/link/file-not-found]: Linked file not found: `/github.com/sa1g/dnd-typst-template`.
 

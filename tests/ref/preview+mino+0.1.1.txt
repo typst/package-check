@@ -22,6 +22,8 @@ failed to download package (All packages are supposed to be present in the `pack
   │
 1 │ #import "@preview/jogs:0.2.1": compile-js, call-js-function
   │         ^^^^^^^^^^^^^^^^^^^^^
+  │
+  = while importing `mino.typ` at lib.typ:1:2
 
 error[readme/image/missing-alt]: Missing alternative description for image. Please add a short description to make this image more accessible.
   ┌─ README.md:5:0

@@ -2,11 +2,11 @@ use std::borrow::Borrow;
 
 use indexmap::IndexMap;
 use smallvec::SmallVec;
-use typst::World;
 use typst::diag::{Severity, SourceDiagnostic};
 use typst::ecow::{EcoString, EcoVec};
 use typst::foundations::{Output, Target};
-use typst::syntax::SyntaxMode;
+use typst::syntax::{SyntaxMode, VirtualRoot};
+use typst::{World, WorldExt};
 use typst_bundle::Bundle;
 use typst_html::HtmlDocument;
 use typst_layout::PagedDocument;
@@ -141,8 +141,24 @@ where
             f.write_str("]")
         });
 
+        let trace = diag.trace.iter().filter_map(|point| {
+            let id = point.span.id()?;
+            let range = world.range(point.span)?;
+            let name = if let VirtualRoot::Package(package) = id.root() {
+                format!("{package}{}", id.vpath().get_with_slash())
+            } else {
+                id.vpath().get_without_slash().into()
+            };
+            let file = world.file(id).ok()?;
+            let lines = file.lines().ok()?;
+            let line_nr = lines.byte_to_line(range.start)? + 1;
+            let col_nr = lines.byte_to_column(range.start)? + 1;
+            Some(format!("{} at {name}:{line_nr}:{col_nr}", point.v))
+        });
+
         let mut diag = Diagnostic::new(severity, code)
             .with_message(format!("{comp} {severity}{targets}:\n{}", diag.message))
+            .with_trace(trace)
             .with_hints(diag.hints.iter().map(|s| s.v.to_string()))
             .with_label(Label::for_span(world, diag.span));
 

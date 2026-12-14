@@ -11,7 +11,7 @@ use typst::syntax::VirtualRoot;
 use typst::syntax::package::{PackageSpec, PackageVersion, VersionlessPackageSpec};
 
 use crate::check::codes::{self, Code, Output};
-use crate::check::diagnostics::{Diagnostic, Docs, Severity};
+use crate::check::diagnostics::{self, Diagnostic, Docs, Severity};
 use crate::check::{Result, TryExt, all_checks};
 use crate::github::api::app::{Application, ApplicationId};
 use crate::github::api::check::{Annotation, AnnotationLevel, CheckRun, CheckRunOutput};
@@ -901,15 +901,12 @@ fn write_summary_diagnostic(
             write!(f, " in `{file_package}/{path}`")?;
         }
     }
-    for (i, line) in diag.message.lines().enumerate() {
-        let prefix = if i == 0 { ": " } else { "  " };
-        writeln!(f, "{prefix}{line}")?;
+    diagnostics::write_multiline(&mut f, &diag.message, ": ", "  ")?;
+    for point in diag.trace() {
+        diagnostics::write_multiline(&mut f, point, "  = ", "    ")?;
     }
     for hint in diag.hints() {
-        for (i, line) in hint.lines().enumerate() {
-            let prefix = if i == 0 { "= hint: " } else { "  " };
-            writeln!(f, "  {prefix}{line}")?;
-        }
+        diagnostics::write_multiline(&mut f, hint, "  = hint: ", "    ")?;
     }
     Ok(())
 }

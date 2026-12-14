@@ -1,6 +1,7 @@
-use std::fmt::{Display, Write as _};
+use std::fmt::Display;
 use std::range::Range;
 
+use typst::ecow::EcoVec;
 use typst::syntax::{DiagSpan, FileId, RootedPath, VirtualRoot};
 use typst::{World, WorldExt};
 
@@ -194,9 +195,10 @@ pub struct Diagnostic {
     pub code: Code,
     pub label: Option<Label>,
     pub message: String,
-    /// The hints and doc links.
-    /// Any doc links are stored at the end of the list.
-    hints: Vec<String>,
+    /// The trace, hints, and doc links.
+    additional: EcoVec<String>,
+    /// The index at which the trace points end and the first first hint starts.
+    trace_end: usize,
     /// The index of the first hint that is a docs link.
     docs_links_start: usize,
 }
@@ -208,7 +210,8 @@ impl Diagnostic {
             code,
             label: None,
             message: String::new(),
-            hints: Vec::new(),
+            additional: EcoVec::new(),
+            trace_end: 0,
             docs_links_start: 0,
         }
     }
@@ -235,33 +238,48 @@ impl Diagnostic {
         self
     }
 
+    pub fn with_trace(mut self, trace: impl IntoIterator<Item = String>) -> Self {
+        for hint in trace {
+            self.additional.insert(self.trace_end, hint);
+            self.trace_end += 1;
+            self.docs_links_start += 1;
+        }
+        self
+    }
+
     pub fn with_hints(mut self, hints: impl IntoIterator<Item = String>) -> Self {
         for hint in hints {
-            self.hints.insert(self.docs_links_start, hint);
+            self.additional.insert(self.docs_links_start, hint);
             self.docs_links_start += 1;
         }
         self
     }
 
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        self.hints.insert(self.docs_links_start, hint.into());
+        self.additional
+            .insert(self.docs_links_start, hint.into());
         self.docs_links_start += 1;
         self
     }
 
     pub fn with_docs_link(mut self, link: &'static str) -> Self {
-        self.hints.push(format!("See {link}"));
+        self.additional.push(format!("See {link}"));
         self
     }
 
     /// Whether the hints contain any doc links.
     pub fn has_docs_links(&self) -> bool {
-        self.docs_links_start < self.hints.len()
+        self.docs_links_start < self.additional.len()
+    }
+
+    /// Returns an iterator over the hints and any [`Self::docs_links`].
+    pub fn trace(&self) -> impl Iterator<Item = &str> {
+        self.additional[..self.trace_end].iter().map(String::as_str)
     }
 
     /// Returns an iterator over the hints and any [`Self::docs_links`].
     pub fn hints(&self) -> impl Iterator<Item = &str> {
-        self.hints.iter().map(String::as_str)
+        self.additional[self.trace_end..].iter().map(String::as_str)
     }
 
     pub fn emit(self, diags: &mut Diagnostics) {
@@ -271,14 +289,27 @@ impl Diagnostic {
     /// Combine the message and hints.
     pub fn format_message_with_hints(&self) -> String {
         let mut buf = format!("{}\n", self.message);
+        for point in self.trace() {
+            write_multiline(&mut buf, point, "= ", "  ").ok();
+        }
         for hint in self.hints() {
-            for (i, line) in hint.lines().enumerate() {
-                let prefix = if i == 0 { "= hint: " } else { "  " };
-                writeln!(buf, "{prefix}{line}").ok();
-            }
+            write_multiline(&mut buf, hint, "= hint: ", "  ").ok();
         }
         buf
     }
+}
+
+pub fn write_multiline(
+    mut f: impl std::fmt::Write,
+    message: &str,
+    first_prefix: &'static str,
+    other_prefixes: &'static str,
+) -> std::fmt::Result {
+    for (i, line) in message.lines().enumerate() {
+        let prefix = if i == 0 { first_prefix } else { other_prefixes };
+        writeln!(f, "{prefix}{line}")?;
+    }
+    Ok(())
 }
 
 impl From<&Diagnostic> for codespan_reporting::diagnostic::Diagnostic<FileId> {
@@ -292,7 +323,11 @@ impl From<&Diagnostic> for codespan_reporting::diagnostic::Diagnostic<FileId> {
                 .map(|l| codespan_reporting::diagnostic::Label::primary(l.file, l.range))
                 .into_iter()
                 .collect(),
-            notes: diag.hints().map(|hint| format!("hint: {hint}")).collect(),
+            notes: diag
+                .trace()
+                .map(String::from)
+                .chain(diag.hints().map(|hint| format!("hint: {hint}")))
+                .collect(),
         }
     }
 }

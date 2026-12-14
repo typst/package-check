@@ -21,6 +21,11 @@ file not found (searched at tests/packages/packages/preview/alexandria/0.1.1/bib
 14 │ #show: alexandria(prefix: "x-", read: path => read(path))
    │                                                    ^^^^
    │
+   = while calling function at @preview/alexandria:0.1.1/src/lib.typ:125:46
+   = while calling `map` at @preview/alexandria:0.1.1/src/lib.typ:125:7
+   = while calling function at @preview/alexandria:0.1.1/src/state.typ:52:41
+   = while calling `final` at @preview/alexandria:0.1.1/src/state.typ:58:33
+   = while calling `get-bibliography` at @preview/alexandria:0.1.1/src/lib.typ:281:15
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
    = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
