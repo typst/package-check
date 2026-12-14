@@ -1,0 +1,12 @@
+error[readme/example/error]: Readme code example error:
+failed to load file (This file exists but is excluded from your package.)
+  ┌─ @local/tenth:0.1.0/lib.typ:2:7
+  │
+2 │   read(path-or-str)
+  │        ^^^^^^^^^^^
+  │
+  = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
+
+1 error, 0 warnings, and 0 notes
+

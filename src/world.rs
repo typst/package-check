@@ -103,6 +103,7 @@ impl SystemWorld {
             workspace,
             root,
             package_spec,
+            example: false,
             exclude,
             ignored,
         };
@@ -114,9 +115,19 @@ impl SystemWorld {
         }
     }
 
+    /// Allow reading excluded files, if they're directly accessed from the
+    /// files.
+    pub fn for_examples(mut self) -> Self {
+        self.files.loader_mut().example = true;
+        // Reset the file store, so the new rules will apply.
+        self.files.reset();
+        self
+    }
+
     /// Set empty [`Exclude`] and [`Ignored`], which will allow reading all
     /// files.
     pub fn with_empty_exclude_and_ignore(mut self) -> Self {
+        self.files.loader_mut().example = false;
         self.files.loader_mut().exclude = Exclude::empty();
         self.files.loader_mut().ignored = Ignored::empty();
         // Reset the file store, so the new rules will apply.
@@ -176,6 +187,9 @@ struct CheckedLoader {
     root: WorldRoot,
     /// The package specification of the currently checked package.
     package_spec: Option<PackageSpec>,
+    /// The `VirtualRoot::Project` is an example: allow reading excluded files
+    /// from here.
+    example: bool,
     /// Files that are considered excluded and should not be read from.
     exclude: Exclude,
     /// Files that are ignored, due to bundling rules.
@@ -212,12 +226,12 @@ impl CheckedLoader {
 
         let realized_path = id.vpath().realize(root.path()).map_err(FileError::from)?;
 
-        // NOTE: To be fully correct, we would need to read the exclude globs of
-        // the imported package and filter out files that are imported but
-        // excluded. Though these issues will most likely be discovered during
-        // package development.
+        // NOTE: This only checks for excluded files or the checked package, not
+        // all packages. Though such issues will most likely be discovered
+        // during package development.
         if let Ok(relative_path) = realized_path.strip_prefix(self.root.package_dir().path()) {
-            if self.exclude.matches_relative_file(relative_path) {
+            let may_read_excluded = self.example && *id.root() == VirtualRoot::Project;
+            if !may_read_excluded && self.exclude.matches_relative_file(relative_path) {
                 debug!("This file is excluded");
                 return Err(FileError::Other(Some(
                     "This file exists but is excluded from your package.".into(),
