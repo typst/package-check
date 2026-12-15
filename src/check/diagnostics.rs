@@ -342,6 +342,7 @@ impl From<Severity> for codespan_reporting::diagnostic::Severity {
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct Label {
     pub file: FileId,
+    // TODO: Make this optional.
     pub range: Range<usize>,
 }
 

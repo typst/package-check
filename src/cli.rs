@@ -1,4 +1,4 @@
-use std::io;
+use std::fmt::Write as _;
 use std::ops::Range;
 use std::str::Utf8Error;
 
@@ -161,27 +161,33 @@ fn write_allowed_count(
 
 /// Print output to the writer.
 pub fn write_diagnostic(
-    mut w: impl WriteColor,
+    mut writer: impl WriteColor,
     world: &SystemWorld,
-    diag: &Diagnostic,
+    diagnostic: &Diagnostic,
     allowed: bool,
 ) -> std::io::Result<()> {
     if allowed {
-        w.set_color(ColorSpec::new().set_bold(true).set_fg(Some(Color::Cyan)))?;
-        w.write_all(b"[allowed] ")?;
-        w.reset()?;
-    } else if diag.code.ty().overridable() != Overridable::Never {
-        w.set_color(ColorSpec::new().set_bold(true).set_fg(Some(Color::Cyan)))?;
-        w.write_all(b"[overridable] ")?;
-        w.reset()?;
+        writer.set_color(ColorSpec::new().set_bold(true).set_fg(Some(Color::Cyan)))?;
+        writer.write_all(b"[allowed] ")?;
+        writer.reset()?;
+    } else if diagnostic.code.ty().overridable() != Overridable::Never {
+        writer.set_color(ColorSpec::new().set_bold(true).set_fg(Some(Color::Cyan)))?;
+        writer.write_all(b"[overridable] ")?;
+        writer.reset()?;
     }
+
+    // Temporary buffer, in case resolving the label fails.
+    let mut w = match writer.supports_color() {
+        true => termcolor::Buffer::ansi(),
+        false => termcolor::Buffer::no_color(),
+    };
 
     let config = term::Config {
         tab_width: 2,
         ..Default::default()
     };
 
-    let mut diag = diag.into();
+    let mut diag = diagnostic.into();
     if let Err(err) = term::emit_to_write_style(&mut w, &config, world, &diag) {
         if let CodespanError::Io(io) = err {
             return Err(io);
@@ -190,15 +196,38 @@ pub fn write_diagnostic(
         // Formatting diagnostics should only fail, if there was an
         // issue reading the file or the span of inside the file.
         error!("Failed to resolve label ({err}):\n{diag:#?}");
+        if let Some(label) = diagnostic.label {
+            add_filename_to_message(&mut w, &mut diag.message, label.file);
+        }
         diag.labels.clear();
-        if let Err(CodespanError::Io(err)) =
-            term::emit_to_write_style(&mut w, &config, world, &diag)
-        {
-            return Err(err);
+        w.clear();
+
+        if let Err(err) = term::emit_to_write_style(&mut w, &config, world, &diag) {
+            match err {
+                CodespanError::Io(err) => return Err(err),
+                _ => panic!("unexpected error writing diagnostic ({err})"),
+            }
         }
     }
 
+    writer.write_all(w.as_slice())?;
+
     Ok(())
+}
+
+/// Add the filename to the diagnostic message directly.
+fn add_filename_to_message(w: impl WriteColor, message: &mut String, file: FileId) {
+    if w.supports_color() {
+        message.push_str("\n \x1b[36m┌─\x1b[0m ");
+    } else {
+        message.push_str("\n ┌─ ");
+    }
+    write!(message, "{}", file_name(file)).ok();
+    if w.supports_color() {
+        message.push_str("\n \x1b[36m│\x1b[0m");
+    } else {
+        message.push_str("\n │");
+    }
 }
 
 /// Print this diagnostic as a fatal error to the writer.
@@ -252,12 +281,7 @@ impl<'a> Files<'a> for SystemWorld {
     type Source = Lines<String>;
 
     fn name(&'a self, id: FileId) -> CodespanResult<Self::Name> {
-        let vpath = id.vpath();
-        Ok(if let VirtualRoot::Package(package) = id.root() {
-            format!("{package}{}", vpath.get_with_slash())
-        } else {
-            vpath.get_without_slash().into()
-        })
+        Ok(file_name(id))
     }
 
     fn source(&'a self, id: FileId) -> CodespanResult<Self::Source> {
@@ -297,18 +321,75 @@ impl<'a> Files<'a> for SystemWorld {
     }
 }
 
+fn file_name(id: FileId) -> String {
+    let vpath = id.vpath();
+    if let VirtualRoot::Package(package) = id.root() {
+        format!("{package}{}", vpath.get_with_slash())
+    } else {
+        vpath.get_without_slash().into()
+    }
+}
+
 fn lines(world: &SystemWorld, id: FileId) -> CodespanResult<Lines<String>> {
     let file = world.file(id).map_err(|err| match err {
         FileError::NotFound(_) => CodespanError::FileMissing,
-        other => CodespanError::Io(io::Error::other(other)),
+        other => CodespanError::Io(std::io::Error::other(other)),
     })?;
 
     match file.lines() {
         Ok(lines) => Ok(lines),
         Err(Utf8Error { .. }) => {
-            // Hack to be able to report errors on files that are not UTF-8. The
+            // HACK: Allow reporting errors on files that are not UTF-8. The
             // error range should always be 0..0 for this to work.
             Ok(Lines::new(String::new()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use typst::Features;
+    use typst::syntax::{FileId, RootedPath, VirtualPath, VirtualRoot};
+    use typst_kit::files::FsRoot;
+
+    use crate::check::Exclude;
+    use crate::check::codes::Code;
+    use crate::check::diagnostics::{Diagnostic, Label};
+    use crate::check::files::Ignored;
+    use crate::cli::write_diagnostic;
+    use crate::workspace::{System, Workspace};
+    use crate::world::SystemWorld;
+
+    #[test]
+    fn invalid_label() {
+        let mut buf = termcolor::Buffer::no_color();
+        let diag = Diagnostic::error(Code::SrcKebabCase("_abc".into()))
+            .with_message("Not kebab case")
+            .with_hint("Very useful")
+            .with_label(Label::new(
+                FileId::new(RootedPath::new(
+                    VirtualRoot::Project,
+                    VirtualPath::new("file/that/doesn't/exist.typ").unwrap(),
+                )),
+                0..0,
+            ));
+        let world = SystemWorld::new(
+            VirtualPath::new("main.typ").unwrap(),
+            Workspace::new(System::SANDBOXED),
+            crate::world::WorldRoot::Package(FsRoot::new("tests/local".into())),
+            Features::none(),
+            None,
+            Exclude::empty(),
+            Ignored::empty(),
+        );
+        write_diagnostic(&mut buf, &world, &diag, true).unwrap();
+        let message = String::from_utf8(buf.into_inner()).unwrap();
+        pretty_assertions::assert_eq!(
+            "[allowed] error[src/kebab-case]: Not kebab case\n \
+              ┌─ file/that/doesn't/exist.typ\n \
+              │\n \
+              = hint: Very useful\n\n",
+            message,
+        );
     }
 }

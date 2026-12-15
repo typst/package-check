@@ -5,7 +5,6 @@ use std::process::ExitCode;
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
-use termcolor::ColorChoice;
 use tracing_subscriber::EnvFilter;
 use typst::ecow::EcoString;
 use typst::syntax::package::{PackageSpec, PackageVersion};
@@ -157,7 +156,7 @@ fn check_snapshot(workspace: &Workspace, snapshot: &Snapshot) -> anyhow::Result<
     let res = check::offline_checks(workspace, spec_or_path);
 
     // Format diagnostics.
-    let mut buf = termcolor::BufferWriter::stdout(ColorChoice::Never).buffer();
+    let mut buf = termcolor::Buffer::no_color();
     match res {
         Ok((checks, diags)) => {
             let world = &checks.worlds.package;
