@@ -554,7 +554,21 @@ async fn post_review_comment(
         message
     });
 
-    // TODO: Minimize previous comments
+    let previous_comments = ctx.previous_comments.iter().filter(|comment| {
+        ctx.app.is_user(&comment.user)
+            && comment.body.trim().starts_with(COMMENT_TAG_REVIEW)
+            && comment.minimized.is_none()
+    });
+    for comment in previous_comments {
+        debug!(
+            "Minimizing old review comment, id: {:?}, node id: {:?}",
+            comment.id, comment.node_id
+        );
+        api_client.minimize_comment(&comment).await.error(
+            Code::GithubApiPullCommentsMinimize,
+            "Failed to minimize previous PR review comment",
+        )?;
+    }
 
     // Post new comment.
     if let Some(message) = comment {

@@ -103,8 +103,12 @@ impl<A: ToString> GitHub<A> {
         self.with_headers(self.req.post(Self::url(url)))
     }
 
-    fn delete(&self, url: impl AsRef<str>) -> RequestBuilder {
-        self.with_headers(self.req.delete(Self::url(url)))
+    fn graphql(&self) -> RequestBuilder {
+        self.req
+            .post("https://api.github.com/graphql")
+            .bearer_auth(self.auth.to_string())
+            .header("Accept", "application/json")
+            .header("User-Agent", "Typst package check")
     }
 
     fn with_headers(&self, req: RequestBuilder) -> RequestBuilder {
