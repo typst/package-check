@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fmt::Write;
+use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
 use codespan_reporting::files::Files;
@@ -10,9 +12,10 @@ use tracing::{debug, warn};
 use typst::syntax::VirtualRoot;
 use typst::syntax::package::{PackageSpec, PackageVersion, VersionlessPackageSpec};
 
-use crate::check::codes::{self, Code, Output};
+use crate::check::codes::{self, Code, CodeType, Output};
 use crate::check::diagnostics::{Diagnostic, Docs, Severity};
 use crate::check::{Result, TryExt, all_checks};
+use crate::cli;
 use crate::github::api::app::{Application, ApplicationId};
 use crate::github::api::check::{Annotation, AnnotationLevel, CheckRun, CheckRunOutput};
 use crate::github::api::pr::{Comment, PullRequest, PullRequestUpdate};
@@ -743,17 +746,20 @@ async fn check_package(
             // they have no label or point to a directory) are listed in the
             // summary instead, so that they don't silently disappear.
             let mut annotations = Vec::new();
+            let mut suppressed = Vec::new();
             let mut unplaced = Vec::new();
 
             let world = &checks.worlds.package;
             for diag in output.denied.all() {
+                if annotations.len() == MAX_ANNOTATIONS {
+                    suppressed.push(diag);
+                    continue;
+                }
                 match diagnostic_to_annotation(world, &spec, diag) {
                     Some(annotation) => annotations.push(annotation),
                     None => unplaced.push(diag),
                 }
             }
-            let suppressed = annotations.len().saturating_sub(MAX_ANNOTATIONS);
-            annotations.truncate(MAX_ANNOTATIONS);
 
             let title = if output.denied.is_empty() {
                 "All good!".to_owned()
@@ -770,7 +776,7 @@ async fn check_package(
             };
             let check_run_output = CheckRunOutput {
                 title,
-                summary: summary(&spec, &output, suppressed, &unplaced),
+                summary: summary(world, &output, &suppressed, &unplaced),
                 annotations,
             };
 
@@ -791,127 +797,231 @@ async fn check_package(
     }
 }
 
+struct Summary {
+    message: String,
+}
+
+impl Summary {
+    const MAX_LEN: usize = u16::MAX as usize;
+
+    const NOT_ALL: &str = "\n--- Not all diagnostics are shown ---\n";
+    const TRUNCATED: &str = "\n--- Summary has been truncated ---\n";
+
+    const REQUIRED: usize = Self::NOT_ALL.len() + Self::TRUNCATED.len();
+
+    pub fn build(build: impl FnOnce(&mut Summary) -> std::result::Result<(), ()>) -> String {
+        let mut summary = Self {
+            message: String::new(),
+        };
+
+        if build(&mut summary).is_err() {
+            summary.message.push_str(Self::TRUNCATED);
+        }
+
+        summary.message
+    }
+
+    pub fn write(&mut self, write: impl FnOnce(&mut String)) -> std::result::Result<(), ()> {
+        let start = self.message.len();
+
+        write(&mut self.message);
+
+        if self.message.len() + Summary::TRUNCATED.len() > Summary::MAX_LEN {
+            self.message.truncate(start);
+            return Err(());
+        }
+
+        Ok(())
+    }
+
+    pub fn section<'a>(
+        &'a mut self,
+        write: impl FnOnce(&mut String),
+        trailer: &'static str,
+    ) -> std::result::Result<Section<'a>, ()> {
+        let start = self.message.len();
+
+        write(&mut self.message);
+
+        if self.message.len() + trailer.len() + Self::REQUIRED > Self::MAX_LEN {
+            self.message.truncate(start);
+            return Err(());
+        }
+
+        Ok(Section {
+            summary: self,
+            trailer,
+        })
+    }
+}
+
+struct Section<'a> {
+    summary: &'a mut Summary,
+    trailer: &'static str,
+}
+
+impl Section<'_> {
+    pub fn write(&mut self, write: impl FnOnce(&mut String)) -> std::result::Result<(), ()> {
+        let summary = &mut self.summary;
+        let start = summary.message.len();
+
+        write(&mut summary.message);
+
+        if summary.message.len() + self.trailer.len() + Summary::REQUIRED > Summary::MAX_LEN {
+            summary.message.truncate(start);
+            summary.message.push_str(Summary::NOT_ALL);
+            return Err(());
+        }
+
+        Ok(())
+    }
+
+    pub fn push(&mut self, s: &str) -> std::result::Result<(), ()> {
+        self.write(|summary| summary.push_str(s))
+    }
+}
+
+impl Drop for Section<'_> {
+    fn drop(&mut self) {
+        self.summary.message.push_str(self.trailer);
+    }
+}
+
 /// Builds the summary of the check run.
 fn summary(
-    package: &PackageSpec,
+    world: &SystemWorld,
     output: &Output,
-    suppressed: usize,
+    suppressed: &[&Diagnostic],
     unplaced: &[&Diagnostic],
 ) -> String {
     let errors = output.denied.errors().len();
     let warnings = output.denied.warnings().len();
     let notes = output.denied.notes().len();
 
-    let mut summary = String::new();
-    writeln!(
-        summary,
-        "Our bots have automatically run some checks on your packages. \
-         They found {errors} error{}, {warnings} warning{}, and {notes} note{}.\n",
-        plural(errors),
-        plural(warnings),
-        plural(notes),
-    )
-    .ok();
+    Summary::build(|summary| {
+        summary.write(|summary| {
+            writeln!(
+                summary,
+                "Our bots have automatically run some checks on your packages. \
+                 They found {errors} error{}, {warnings} warning{}, and {notes} note{}.\n",
+                plural(errors),
+                plural(warnings),
+                plural(notes),
+            )
+            .ok();
 
-    if !output.passed() {
-        writeln!(
-            summary,
-            "Please either fix all errors and warnings, or explicitly \
-             allow them in the `typst.toml` manifest using the \
-             `[tool.package-check.lints]` configuration.\n\
-             See: {}\n",
-            Docs::PACKAGE_CHECK_LINTS,
-        )
-        .ok();
+            if !output.passed() {
+                writeln!(
+                    summary,
+                    "Please either fix all errors and warnings, or explicitly \
+                     allow them in the `typst.toml` manifest using the \
+                     `[tool.package-check.lints]` configuration.\n\
+                     See: {}\n",
+                    Docs::PACKAGE_CHECK_LINTS,
+                )
+                .ok();
 
-        summary.push_str(
-            "Once the automated checks pass, a human being will review the package.\n\
-             If you think there is an issue with the package check, please write \
-             a message and ping us by including `@typst/package-review`.\n",
-        );
-    } else {
-        summary.push_str("A human being will review the package soon.\n");
-    }
+                summary.push_str(
+                    "Once the automated checks pass, a human being will review the package.\n\
+                     If you think there is an issue with the package check, please write \
+                     a message and ping us by including `@typst/package-review`.\n",
+                );
+            } else {
+                summary.push_str("A human being will review the package soon.\n");
+            }
+        })?;
 
-    if suppressed > 0 {
-        writeln!(
-            summary,
-            "Only the first {MAX_ANNOTATIONS} annotations are shown. \
-             {suppressed} additional annotation{} suppressed.\n",
-            if suppressed == 1 { " was" } else { "s were" },
-        )
-        .ok();
-    }
+        if !unplaced.is_empty() {
+            let mut section = summary.section(
+                |summary| {
+                    summary.push_str(
+                        "\n<details open>\n\
+                         <summary>There are a few diagnostics which we could \
+                         not show inline with your changes. These are listed here:</summary>\n\n",
+                    );
+                },
+                "</details>\n",
+            )?;
 
-    if !unplaced.is_empty() {
-        summary.push_str(
-            "\nThere are a few diagnostics which we could \
-             not show inline with your changes. These are listed here:\n",
-        );
-        for diag in unplaced {
-            write_summary_diagnostic(&mut summary, package, diag).ok();
+            for diag in unplaced {
+                section.push(&format_diagnostic(world, diag, false))?;
+            }
         }
-    }
 
-    if !output.allowed.is_empty() {
-        writeln!(
-            summary,
-            "\n\n<details>\n\
-             <summary>{} diagnostic{} were allowed</summary>\n\n",
-            output.allowed.len(),
-            plural(output.allowed.len()),
-        )
-        .ok();
-        for diag in output.allowed.all() {
-            write_summary_diagnostic(&mut summary, package, diag).ok();
+        if !suppressed.is_empty() {
+            let mut section = summary.section(
+                |summary| {
+                    let num = suppressed.len();
+                    let plural = if num == 1 { " was" } else { "s were" };
+                    writeln!(
+                        summary,
+                        "\n<details>\n\
+                         <summary>Only the first {MAX_ANNOTATIONS} annotations are shown. \
+                         {num} additional annotation{plural} suppressed:</summary>\n\n",
+                    )
+                    .ok();
+                },
+                "</details>\n",
+            )?;
+
+            for diag in suppressed {
+                section.push(&format_diagnostic(world, diag, false))?;
+            }
         }
-        summary.push_str("</details>\n");
-    }
 
-    summary
+        if !output.allowed.is_empty() {
+            let mut section = summary.section(
+                |summary| {
+                    let num = output.allowed.len();
+                    let plural = if num == 1 { " was" } else { "s were" };
+                    writeln!(
+                        summary,
+                        "\n\n<details>\n\
+                         <summary>{num} diagnostic{plural} allowed:</summary>\n\n",
+                    )
+                    .ok();
+                },
+                "</details>\n",
+            )?;
+
+            // Print count of diagnostic types.
+            section.push("## By type\n")?;
+            let mut counts: BTreeMap<CodeType, usize> = BTreeMap::new();
+            for diag in output.allowed.all() {
+                *counts.entry(diag.code.ty()).or_default() += 1;
+            }
+            for (ty, count) in counts {
+                section.write(|summary| {
+                    writeln!(summary, "- `{ty}` {count} time{}", plural(count)).ok();
+                })?;
+            }
+
+            // Print allowed diagnostics, while they won't exceed the check-run summary size limit.
+            section.push("\n## List\n")?;
+            let mut hidden = false;
+            for diag in output.allowed.all() {
+                // Kebab case diagnostics aren't that interesting.
+                if diag.code.ty() == CodeType::SrcKebabCase {
+                    hidden = true;
+                    continue;
+                }
+                section.push(&format_diagnostic(world, diag, true))?;
+            }
+            if hidden {
+                section.push(Summary::NOT_ALL)?;
+            }
+        }
+
+        Ok(())
+    })
 }
 
-/// Emits diagnostics that could not be turned into annotations as part of the summary.
-fn write_summary_diagnostic(
-    mut f: impl Write,
-    package: &PackageSpec,
-    diag: &Diagnostic,
-) -> std::fmt::Result {
-    let severity = match diag.severity {
-        Severity::Error => "Error",
-        Severity::Warning => "Warning",
-        Severity::Note => "Note",
-    };
-    let code = diag.code.ty().as_str();
-    f.write_str("- ")?;
-    if !diag.code.ty().overridable().never() {
-        f.write_str("[overridable] ")?;
-    };
-    write!(f, "**{severity}** [`{code}`]")?;
-
-    if let Some(label) = diag.label {
-        let file_package = match label.file.root() {
-            VirtualRoot::Package(p) => p,
-            VirtualRoot::Project => package,
-        };
-        let path = label.file.vpath().get_without_slash();
-        if file_package == package {
-            write!(f, " in `{path}`")?;
-        } else {
-            write!(f, " in `{file_package}/{path}`")?;
-        }
-    }
-    for (i, line) in diag.message.lines().enumerate() {
-        let prefix = if i == 0 { ": " } else { "  " };
-        writeln!(f, "{prefix}{line}")?;
-    }
-    for hint in diag.hints() {
-        for (i, line) in hint.lines().enumerate() {
-            let prefix = if i == 0 { "= hint: " } else { "  " };
-            writeln!(f, "  {prefix}{line}")?;
-        }
-    }
-    Ok(())
+fn format_diagnostic(world: &SystemWorld, diag: &Diagnostic, allowed: bool) -> String {
+    let mut buf = termcolor::Buffer::no_color();
+    buf.write_all(b"````\n").ok();
+    cli::write_diagnostic(&mut buf, world, diag, allowed).unwrap();
+    buf.write_all(b"````\n").ok();
+    String::from_utf8(buf.into_inner()).unwrap()
 }
 
 fn diagnostic_to_annotation(
@@ -970,4 +1080,58 @@ fn diagnostic_to_annotation(
 
 fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::github::Summary;
+
+    #[test]
+    fn normal_summary() {
+        let summary = Summary::build(|summary| {
+            let mut section = summary.section(
+                |summary| {
+                    summary.push_str("<details>\n<summary>Diagnostics:</summary>\n\n");
+                },
+                "</details>\n",
+            )?;
+
+            section.push("error: something went wrong\n")?;
+
+            Ok(())
+        });
+
+        pretty_assertions::assert_eq!(
+            "<details>\n<summary>Diagnostics:</summary>\n\n\
+             error: something went wrong\n\
+             </details>\n",
+            summary
+        );
+    }
+
+    #[test]
+    fn truncate_summary() {
+        let summary = Summary::build(|summary| {
+            let mut section = summary.section(
+                |summary| {
+                    summary.push_str("<details>\n<summary>Diagnostics:</summary>\n\n");
+                },
+                "</details>\n",
+            )?;
+
+            section.push("error: something went wrong\n")?;
+            section.push(&"a".repeat(Summary::MAX_LEN))?;
+
+            Ok(())
+        });
+
+        pretty_assertions::assert_eq!(
+            "<details>\n<summary>Diagnostics:</summary>\n\n\
+             error: something went wrong\n\
+             \n--- Not all diagnostics are shown ---\n\
+             </details>\n\
+             \n--- Summary has been truncated ---\n",
+            summary
+        );
+    }
 }
