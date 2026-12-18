@@ -97,15 +97,21 @@ impl PackagesRepo {
     pub fn commit_for_file(&self, file: &Path) -> Result<String> {
         debug!("Finding the commit that last touched {}", file.display());
 
-        let output = git(self, "rev-list")
-            .args(["-1", "HEAD"])
+        let output = git(self, "blame")
+            .args(["--porcelain", "--"])
             .arg(file)
-            .run_traced()?;
+            .run_traced()?
+            .expect_success()?;
 
-        Ok(str::from_utf8(&output.stdout)
-            .error(Code::GitUtf8, "Invalid UTF-8 output from Git")?
-            .trim()
-            .to_string())
+        let text =
+            str::from_utf8(&output.stdout).error(Code::GitUtf8, "Invalid UTF-8 output from Git")?;
+
+        let commit = text.lines().next().and_then(|line| line.split(' ').next());
+
+        commit.map(str::to_string).ok_or_else(|| {
+            Diagnostic::error(Code::GitIo)
+                .with_message(format!("No commit found for file `{}`", file.display()))
+        })
     }
 }
 

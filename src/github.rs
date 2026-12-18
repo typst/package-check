@@ -361,7 +361,10 @@ async fn different_package_authors(
             continue;
         };
 
-        let manifest_path = format!("packages/{}/{}/{latest}", package.namespace, package.name);
+        let manifest_path = format!(
+            "packages/{}/{}/{latest}/typst.toml",
+            package.namespace, package.name
+        );
         let previous_commit = git_repo.commit_for_file(manifest_path.as_ref())?;
         debug!("Found previous commit: {previous_commit}");
 
