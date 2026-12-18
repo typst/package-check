@@ -1,53 +1,79 @@
 # Typst package check
 
-A tool to report common errors in Typst packages.
+A linter for Typst packages.
 
-This tool can be used in three ways:
-
-- `typst-package-check check`, to check a single package, in the current directory.
-- `typst-package-check check @preview/NAME:VERSION` to check a given package in a clone of the `typst/packages` repository.
-  This command should be run from the `packages` sub-directory. In that configuration, imports will be resolved in the local
-  clone of the repository, nothing will be fetched from the network.
-- `typst-package-check server` to start a HTTP server that listen for GitHub webhooks, and run checks when a PR is opened against
-  `typst/packages` (or any repository with a similar structure).
-
-## Using this tool
+## Installation and running
 
 You can install this tool with Cargo:
 
 ```bash
 cargo install --git https://github.com/typst/package-check.git
-cd my-package
-typst-package-check check
+typst-package-check check my-package
 ```
 
 You can also run it with Nix:
 
 ```bash
-nix run github:typst/package-check -- check
+nix run github:typst/package-check -- check my-package
 ```
 
 Finally a Docker image is available:
 
 ```bash
-docker run -v .:/data ghcr.io/typst/package-check check
+docker run -v .:/data ghcr.io/typst/package-check check my-package
 ```
 
 When running with Docker, `/data` is the directory in which the tool will look for files to check.
 
-## Configuring the webhook handler
+## Usage
 
-The following environment variables are used for configuration.
-They are all mandatory when running the server that handles webhook.
-`.env` is supported.
+### Check command
 
-- `PACKAGES_DIR` or `GITHUB_WORKSPACE`, path to a local clone of `typst/packages`
+The basic usage to check a package is:
+```sh
+typst-package-check check path/to/package`
+```
+
+The `--package-path` and `--package-cache-path` options analogous to the
+`typst` compiler exist to control how packages are resolved.
+
+To check a package inside a local clone of the `typst/packages` repository, you
+can set the `--package-path` to the `packages` directory inside the repository
+and pass a package specification:
+```sh
+typst-package-check check --package-path=typst/packages/packages @preview/name:version
+```
+
+### Action command
+
+The package check can also be run inside a GitHub action to report diagnostics
+as GitHub annotations, make automatic comments and manage PR labels. This
+action is only intended to be used on the `typst/packages` repository and may
+not be usable to check packages in other repositories.
+
+The action requires additional setup:
+- A GitHub application with
+  - A private key
+  - The following permissions
+      - `checks:write`
+      - `issues:write`
+      - `pull_request:write`
+- An installation of the GitHub application with access to the repository
+
+The following environment variables are used for configuration. They are all
+mandatory when running action. `.env` is supported.
+
+- `PACKAGES_DIR` or `GITHUB_WORKSPACE` (automatically set in the runner), path
+  to a local clone of `typst/packages`
 - `GITHUB_APP_IDENTIFIER`, the ID of the GitHub app submitting reviews.
-  This app should have the following permissions:
-  - `checks:write`
-  - `issues:write`
-  - `pull_request:write`
-- `GITHUB_PRIVATE_KEY`, the private key of the GitHub app, in PEM format.
-  Directly in the environment variable, not a path to an external file.
-  Note that you can (and should probably) use double-quotes in the `.env` file for multi-line variables.
-- `GITHUB_INSTALLATION`, the installation ID of the GitHub app.
+- `GITHUB_PRIVATE_KEY`, the private key of the GitHub app, in PEM format,
+  directly in the environment variable, not a path to an external file.
+  Note that you can (and probably should) use double-quotes in the `.env` file
+  for multi-line variables.
+- `GITHUB_INSTALLATION`, the installation ID of the GitHub app. Get this from
+  the URL in the configuration menu of your app installation.
+
+Finally run this command:
+```bash
+typst-package-check action
+```
