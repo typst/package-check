@@ -5,7 +5,7 @@ use typst::syntax::{DiagSpan, FileId, RootedPath, VirtualRoot};
 use typst::{World, WorldExt};
 
 use crate::check::codes::Code;
-use crate::check::path::PackagePath;
+use crate::check::path::PackageDir;
 use crate::check::toml::{TomlKey, TomlPath};
 
 pub type Result<T> = std::result::Result<T, Diagnostic>;
@@ -128,7 +128,7 @@ impl Diagnostics {
         split_off
     }
 
-    pub fn extend(&mut self, mut other: Self, dir_prefix: &PackagePath) {
+    pub fn extend(&mut self, mut other: Self, dir_prefix: &PackageDir) {
         let fix_labels = |diag: &mut Diagnostic| {
             if let Some(label) = &mut diag.label
                 && *label.file.root() == VirtualRoot::Project

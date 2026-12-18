@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use typst::World;
@@ -10,7 +9,7 @@ use walkdir::WalkDir;
 use crate::check::codes::Code;
 use crate::check::diagnostics::{Diagnostic, Docs, Label, Result};
 use crate::check::manifest::Manifest;
-use crate::check::path::PackagePath;
+use crate::check::path::{PackageDir, PackageFile};
 use crate::check::readme::Readme;
 use crate::check::{Diagnostics, Exclude, imports, kebab_case};
 use crate::world::SystemWorld;
@@ -18,17 +17,17 @@ use crate::world::SystemWorld;
 pub struct Files {
     pub ignored: Ignored,
     pub exclude: Exclude,
-    pub all: Vec<(PackagePath, Size)>,
+    pub all: Vec<(PackageFile, Size)>,
     pub bundle_size: Size,
     pub archive_size: Size,
 }
 
 impl Files {
-    pub fn iter(&self) -> impl Iterator<Item = (PackagePath<&Path>, bool, bool, Size)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&PackageFile, bool, bool, Size)> {
         self.all.iter().map(|(path, size)| {
             let excluded = self.exclude.matches_file(path);
             let ignored = self.ignored.matches_file(path);
-            (path.as_ref(), excluded, ignored, *size)
+            (path, excluded, ignored, *size)
         })
     }
 }
@@ -47,12 +46,12 @@ impl Ignored {
         }
     }
 
-    pub fn insert(&mut self, file: PackagePath) {
+    pub fn insert(&mut self, file: PackageFile) {
         self.files.insert(file.relative().to_owned());
     }
 
     /// Whether the package file path is ignored.
-    pub fn matches_file<T: AsRef<Path>>(&self, path: &PackagePath<T>) -> bool {
+    pub fn matches_file(&self, path: &PackageFile) -> bool {
         self.matches_relative_file(path.relative())
     }
 
@@ -128,20 +127,25 @@ pub fn collect(diags: &mut Diagnostics, package_dir: &FsRoot, manifest: &Manifes
             continue;
         }
 
-        let file_path = PackagePath::from_full(package_dir, ch.into_path());
-        let excluded = files.exclude.matches_file(&file_path);
-        let ignored = !without_ignored.contains(file_path.full());
-        let size = Size(metadata.len());
+        match PackageFile::from_fs_path(package_dir, ch.into_path()) {
+            Ok(file_path) => {
+                let excluded = files.exclude.matches_file(&file_path);
+                let ignored = !without_ignored.contains(file_path.full());
 
-        files.archive_size.0 += metadata.len();
-        if !excluded && !ignored {
-            files.bundle_size.0 += metadata.len();
-        }
+                if ignored {
+                    files.ignored.insert(file_path.clone());
+                }
 
-        if ignored {
-            files.ignored.insert(file_path.clone());
+                let size = Size(metadata.len());
+                files.archive_size.0 += metadata.len();
+                if !excluded && !ignored {
+                    files.bundle_size.0 += metadata.len();
+                }
+
+                files.all.push((file_path, size));
+            }
+            Err(err) => diags.emit(err),
         }
-        files.all.push((file_path, size));
     }
 
     files.all.sort();
@@ -188,15 +192,15 @@ pub fn check(
     let template_dir = manifest.template_path();
 
     for (file_path, excluded, ignored, size) in files.iter() {
-        warn_ignored_files(diags, file_path.as_ref(), excluded, ignored);
-        forbid_font_files(diags, file_path.as_ref());
-        exclude_large_files(diags, file_path.as_ref(), excluded, size);
-        exclude_examples_and_tests(diags, template_dir, file_path.as_ref(), excluded);
-        dont_exclude_template_files(diags, template_dir, file_path.as_ref(), excluded);
-        link_manuals(diags, readme, file_path.as_ref(), excluded);
+        warn_ignored_files(diags, file_path, excluded, ignored);
+        forbid_font_files(diags, file_path);
+        exclude_large_files(diags, file_path, excluded, size);
+        exclude_examples_and_tests(diags, template_dir, file_path, excluded);
+        dont_exclude_template_files(diags, template_dir, file_path, excluded);
+        link_manuals(diags, readme, file_path, excluded);
 
         if !ignored
-            && file_path.extension().is_some_and(|ext| ext == "typ")
+            && file_path.extension() == Some("typ")
             && let Ok(source) = world.source(file_path.file_id())
         {
             imports::check_ast(diags, world, source.root());
@@ -205,12 +209,7 @@ pub fn check(
     }
 }
 
-fn warn_ignored_files(
-    diags: &mut Diagnostics,
-    file_path: PackagePath<&Path>,
-    excluded: bool,
-    ignored: bool,
-) {
+fn warn_ignored_files(diags: &mut Diagnostics, path: &PackageFile, excluded: bool, ignored: bool) {
     if excluded || !ignored {
         return;
     }
@@ -225,11 +224,12 @@ fn warn_ignored_files(
         ".keep",
         ".typstignore",
     ];
-    if COMMON.map(OsStr::new).contains(&file_path.file_name()) {
+
+    if COMMON.contains(&path.file_name()) {
         return;
     }
 
-    let (reason, hint) = if file_path.file_name().as_encoded_bytes().starts_with(b".") {
+    let (reason, hint) = if path.file_name().starts_with('.') {
         (
             ".\nIt's ignored, because it is hidden: the file name starts with a `.`.",
             "If not, consider removing the file.",
@@ -251,17 +251,12 @@ fn warn_ignored_files(
              `exclude` list.\n {hint}"
         ))
         .with_docs_link(Docs::WHAT_TO_EXCLUDE)
-        .with_label(Label::new(file_path.file_id(), 0..0))
+        .with_label(Label::new(path.file_id(), 0..0))
         .emit(diags);
 }
 
-fn exclude_large_files(
-    diags: &mut Diagnostics,
-    path: PackagePath<&Path>,
-    excluded: bool,
-    size: Size,
-) {
-    if path.extension().is_some_and(|ext| ext == "wasm") {
+fn exclude_large_files(diags: &mut Diagnostics, path: &PackageFile, excluded: bool, size: Size) {
+    if path.extension() == Some("wasm") {
         // Don't suggest to exclude WASM files, they are generally necessary
         // for the package to work.
         return;
@@ -284,29 +279,28 @@ fn exclude_large_files(
 
 fn exclude_examples_and_tests(
     diags: &mut Diagnostics,
-    template_dir: Option<&PackagePath>,
-    path: PackagePath<&Path>,
+    template_dir: Option<&PackageDir>,
+    path: &PackageFile,
     excluded: bool,
 ) {
     // Don't exclude template files, even if they contain "example" or "test" in their name.
-    if excluded || template_dir.is_some_and(|dir| path.full().starts_with(dir.full())) {
+    if excluded || template_dir.is_some_and(|dir| path.relative().starts_with(dir.relative())) {
         return;
     }
 
-    let file_name = path.file_name().to_string_lossy();
     let mut file_diag = |diag: Diagnostic| {
         diag.with_docs_link(Docs::WHAT_TO_EXCLUDE)
             .with_label(Label::new(path.file_id(), 0..0))
             .emit(diags)
     };
-    if file_name.contains("example") {
+    if path.file_name().contains("example") {
         file_diag(
             Diagnostic::warn(Code::ExcludeExample(path.virtual_path())).with_message(
                 "This file seems to be an example, and should probably \
                  be added to `exclude` in your `typst.toml`.",
             ),
         );
-    } else if file_name.contains("test") {
+    } else if path.file_name().contains("test") {
         file_diag(
             Diagnostic::warn(Code::ExcludeTest(path.virtual_path())).with_message(
                 "This file seems to be a test, and should probably \
@@ -318,17 +312,18 @@ fn exclude_examples_and_tests(
 
 fn dont_exclude_template_files(
     diags: &mut Diagnostics,
-    template_dir: Option<&PackagePath>,
-    path: PackagePath<&Path>,
+    template_dir: Option<&PackageDir>,
+    path: &PackageFile,
     excluded: bool,
 ) {
-    if !template_dir.is_some_and(|dir| path.full().starts_with(dir.full())) {
+    if !template_dir.is_some_and(|dir| path.relative().starts_with(dir.relative())) {
         return;
     }
 
     // For build artifacts, ask the package author to delete them.
-    let ext = path.extension().and_then(|e| e.to_str());
-    if matches!(ext, Some("pdf" | "png" | "svg")) && path.full().with_extension("typ").exists() {
+    if matches!(path.extension(), Some("pdf" | "png" | "svg"))
+        && path.full().with_extension("typ").exists()
+    {
         Diagnostic::error(Code::FilesCompilationArtifact(path.virtual_path()))
             .with_message(
                 "This file is a compiled document and should \
@@ -351,10 +346,8 @@ fn dont_exclude_template_files(
     }
 }
 
-fn forbid_font_files(diags: &mut Diagnostics, path: PackagePath<&Path>) {
-    let Some(ext) = path.extension().and_then(OsStr::to_str) else {
-        return;
-    };
+fn forbid_font_files(diags: &mut Diagnostics, path: &PackageFile) {
+    let Some(ext) = path.extension() else { return };
     const EXTENSIONS: [&str; 4] = ["otf", "ttf", "woff", "woff2"];
     if !EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
         return;
@@ -374,19 +367,17 @@ fn forbid_font_files(diags: &mut Diagnostics, path: PackagePath<&Path>) {
 fn link_manuals(
     diags: &mut Diagnostics,
     readme: &Option<Readme>,
-    path: PackagePath<&Path>,
+    path: &PackageFile,
     excluded: bool,
 ) {
     let Some(readme) = readme.as_ref() else {
         return;
     };
 
-    let name = path.file_name().to_string_lossy().to_lowercase();
+    let file_name = path.file_name().to_lowercase();
 
     const MANUAL_FILES: [&str; 4] = ["manual.pdf", "doc.pdf", "docs.pdf", "documentation.pdf"];
-    if MANUAL_FILES.contains(&name.as_str())
-        && readme.linked_files.iter().all(|l| l.full() != path.full())
-    {
+    if MANUAL_FILES.contains(&file_name.as_str()) && readme.linked_files.iter().all(|l| l != path) {
         let hint = (!excluded)
             .then(|| "It should also be added to `exclude` in your `typst.toml`.".into());
 

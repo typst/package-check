@@ -16,13 +16,13 @@ use crate::check::codes::Code;
 use crate::check::compile::{self, Compile};
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::check::manifest::Manifest;
-use crate::check::path::PackagePath;
+use crate::check::path::PackageFile;
 use crate::check::{Diagnostics, imports, kebab_case};
 use crate::world::{ExampleWorld, SystemWorld};
 
 pub struct Readme {
     pub text: String,
-    pub linked_files: Vec<PackagePath>,
+    pub linked_files: Vec<PackageFile>,
     pub examples: Vec<Example>,
 }
 
@@ -414,7 +414,7 @@ fn check_readme_link_url(
     }
 
     // Check if the local file exists.
-    let path = match PackagePath::from_relative(package_dir, absolute_path.as_ref()) {
+    let path = match PackageFile::from_virtual(package_dir, absolute_path.as_ref()) {
         Ok(path) => path,
         Err(err) => {
             Diagnostic::error(Code::ReadmeLinkInvalidPath)
@@ -425,22 +425,31 @@ fn check_readme_link_url(
         }
     };
 
-    if !path.full().exists() {
-        Diagnostic::error(Code::ReadmeLinkFileNotFound)
-            .with_message(format!(
-                "Linked file not found: `{absolute_path}`.\n\n\
-                 Make sure to commit all linked files and possibly add them to the `exclude` list."
-            ))
-            .with_hint(format!(
-                "The link `{url_text}` was assumed to be a local file \
-                 because it couldn't be parsed as an URL ({url_error})"
-            ))
-            .with_docs_link(Docs::WHAT_TO_EXCLUDE)
+    match path.full().metadata() {
+        Ok(meta) => {
+            if meta.is_file() {
+                readme.linked_files.push(path);
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Diagnostic::error(Code::ReadmeLinkFileNotFound)
+                .with_message(format!(
+                    "Linked file not found: `{absolute_path}`.\n\n\
+                     Make sure to commit all linked files and possibly add them to the `exclude` list."
+                ))
+                .with_hint(format!(
+                    "The link `{url_text}` was assumed to be a local file \
+                     because it couldn't be parsed as an URL ({url_error})"
+                ))
+                .with_docs_link(Docs::WHAT_TO_EXCLUDE)
+                .with_label(readme_label(readme, md_node.sourcepos))
+                .emit(diags);
+        }
+        Err(err) => Diagnostic::error(Code::Io)
+            .with_message(format!("Failed to read metadata ({err})"))
             .with_label(readme_label(readme, md_node.sourcepos))
-            .emit(diags);
+            .emit(diags),
     }
-
-    readme.linked_files.push(path);
 }
 
 const DEFAULT_BRANCHES: [&str; 2] = ["main", "master"];

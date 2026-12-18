@@ -19,7 +19,7 @@ use crate::check::codes::{Code, CodeType, SelectorType};
 use crate::check::diagnostics::{Diagnostic, Docs, Label};
 use crate::check::files::Files;
 use crate::check::kebab_case::is_lower_kebab_case;
-use crate::check::path::PackagePath;
+use crate::check::path::{PackageDir, PackageFile};
 use crate::check::toml::{self, Spanned, TableLikeParser, TableParser, ValueParser};
 use crate::check::{Diagnostics, Result, TryExt};
 use crate::workspace::Workspace;
@@ -114,7 +114,7 @@ impl Manifest {
             .unwrap_or(&PackageCheck::DEFAULT_TARGETS)
     }
 
-    pub fn template_path(&self) -> Option<&PackagePath> {
+    pub fn template_path(&self) -> Option<&PackageDir> {
         Some(&self.template.as_ref()?.path.as_ref()?.val)
     }
 }
@@ -131,11 +131,11 @@ pub struct Package {
 
 #[derive(Debug, Clone)]
 pub struct Template {
-    pub path: Option<Spanned<PackagePath>>,
+    pub path: Option<Spanned<PackageDir>>,
     /// The package directory of this path is still relative to the package, not
     /// the template directory.
     pub entrypoint: Option<Spanned<VirtualPath>>,
-    pub thumbnail: Option<Spanned<PackagePath>>,
+    pub thumbnail: Option<Spanned<PackageFile>>,
 }
 
 #[derive(Debug, Clone)]
@@ -551,7 +551,9 @@ fn build_exclude(
         // Check if the thumbnail is directly excluded, it's fine if a parent
         // directory is excluded.
         if let Ok(exclude) = exclude_globs.build()
-            && exclude.matched(thumbnail_path.full(), false).is_ignore()
+            && exclude
+                .matched(thumbnail_path.relative(), false)
+                .is_ignore()
         {
             Diagnostic::warn(Code::ExcludeThumbnail)
                 .with_message("The template thumbnail is automatically excluded")
@@ -617,7 +619,7 @@ impl Exclude {
     }
 
     /// Whether the package file path is excluded.
-    pub fn matches_file<T: AsRef<Path>>(&self, path: &PackagePath<T>) -> bool {
+    pub fn matches_file(&self, path: &PackageFile) -> bool {
         self.matches_relative_file(path.relative())
     }
 
@@ -639,7 +641,7 @@ impl Glob {
     }
 
     /// Whether the package file path matches.
-    pub fn matches_file<T: AsRef<Path>>(&self, path: &PackagePath<T>) -> bool {
+    pub fn matches_file(&self, path: &PackageFile) -> bool {
         self.matches_relative_file(path.relative())
     }
 
@@ -698,7 +700,7 @@ fn check_template(manifest: &mut toml::File, package_dir: &FsRoot) -> Option<Spa
                         .with_hint("Use a relative path instead."));
                 }
 
-                PackagePath::from_relative(package_dir, path).map_err(|err| {
+                PackageDir::from_virtual(package_dir, path).map_err(|err| {
                     Diagnostic::error(Code::ManifestTemplatePathInvalid)
                         .with_message(format!("`template.path` is invalid `{path}` ({err})"))
                 })
@@ -725,7 +727,7 @@ fn check_template(manifest: &mut toml::File, package_dir: &FsRoot) -> Option<Spa
         .and_then(|thumb| thumb.expected_str(Code::ManifestTemplateThumbnailType))
         .and_then(|thumb| {
             thumb.parsed(|thumb| {
-                PackagePath::from_relative(package_dir, thumb).map_err(|err| {
+                PackageFile::from_virtual(package_dir, thumb).map_err(|err| {
                     Diagnostic::error(Code::ManifestTemplateThumbnailInvalid)
                         .with_message(format!("`template.thumbnail` is invalid `{thumb}` ({err})"))
                 })
@@ -753,10 +755,7 @@ fn check_thumbnail(diags: &mut Diagnostics, template: &Spanned<Template>) {
             .emit(diags);
     }
 
-    if !matches!(
-        thumbnail_path.extension().and_then(|e| e.to_str()),
-        Some("png" | "webp")
-    ) {
+    if !matches!(thumbnail_path.extension(), Some("png" | "webp")) {
         Diagnostic::error(Code::ManifestTemplateThumbnailFormat)
             .with_message("Thumbnails should be PNG or WebP files.")
             .with_docs_link(Docs::TEMPLATE)
@@ -765,7 +764,9 @@ fn check_thumbnail(diags: &mut Diagnostics, template: &Spanned<Template>) {
     }
 
     if let Some(template_path) = &template.path
-        && thumbnail_path.full().starts_with(template_path.full())
+        && thumbnail_path
+            .relative()
+            .starts_with(template_path.relative())
     {
         Diagnostic::error(Code::ManifestTemplateThumbnailLocation)
             .with_message(
