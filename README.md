@@ -47,7 +47,7 @@ typst-package-check check --package-path=typst/packages/packages @preview/name:v
 ### Action command
 
 The package check can also be run inside a GitHub action to report diagnostics
-as github annotations, make automatic comments and manage PR labels. This
+as GitHub annotations, make automatic comments and manage PR labels. This
 action is only intended to be used on the `typst/packages` repository and may
 not be usable to check packages in other repositories.
 
