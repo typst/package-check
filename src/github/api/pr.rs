@@ -43,14 +43,27 @@ pub struct PullRequestUpdate {
 
 #[derive(Deserialize)]
 pub struct Comment {
+    pub node_id: CommentNodeId,
     pub id: CommentId,
     pub user: User,
     pub body: String,
+    pub minimized: Option<MinimizedInfo>,
+}
+
+#[derive(Deserialize)]
+#[expect(dead_code)]
+pub struct MinimizedInfo {
+    reason: String,
 }
 
 #[derive(Debug, Deserialize, Clone, Copy)]
 #[serde(transparent)]
+#[expect(dead_code)]
 pub struct CommentId(u64);
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(transparent)]
+pub struct CommentNodeId(String);
 
 impl GitHub<AuthInstallation> {
     pub async fn update_pull_request(
@@ -93,6 +106,30 @@ impl GitHub<AuthInstallation> {
         self.post(format!("repos/{repo}/issues/{pr}/comments"))
             .json(&serde_json::json!({
                 "body": message
+            }))
+            .send()
+            .await?
+            .expect_success()
+            .await?;
+
+        Ok(())
+    }
+
+    pub async fn minimize_comment(&self, comment: &Comment) -> Result<(), ApiError> {
+        self.graphql()
+            .json(&serde_json::json!({
+                "query": r#"
+                    mutation MinimizeComment($nodeId: ID!) {
+                        minimizeComment(input: { subjectId: $nodeId, classifier: RESOLVED }) {
+                            minimizedComment {
+                                isMinimized
+                            }
+                        }
+                    }
+                "#,
+                "variables": {
+                    "nodeId": comment.node_id.0
+                }
             }))
             .send()
             .await?

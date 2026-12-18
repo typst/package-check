@@ -383,7 +383,7 @@ codes! {
     GithubApiPullUpdate = "github/api/pull/update"
     GithubApiPullCommentsList = "github/api/pull/comment/list"
     GithubApiPullCommentsPost = "github/api/pull/comment/post"
-    GithubApiPullCommentsDelete = "github/api/pull/comment/delete"
+    GithubApiPullCommentsMinimize = "github/api/pull/comment/minimize"
     GithubApiPullCommentsTag = "github/api/pull/comment/tags"
     GithubApiCommitPulls = "github/api/commit/pulls"
     GithubApiCheckRunCreate = "github/api/check-run/create"
