@@ -1,44 +1,60 @@
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use typst::syntax::{FileId, PathError, RootedPath, VirtualPath};
+use typst::diag::FileError;
+use typst::syntax::{FileId, RootedPath, VirtualPath};
 use typst_kit::files::FsRoot;
+
+use crate::check::Result;
+use crate::check::codes::Code;
+use crate::check::diagnostics::Diagnostic;
+
+/// A file inside a package.
+pub type PackageFile = PackagePath<true>;
+
+/// A directory inside a package.
+pub type PackageDir = PackagePath<false>;
 
 /// A path inside a package that allows either retrieving the full or the
 /// package-relative path.
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
-pub struct PackagePath<T = PathBuf> {
-    offset: usize,
-    full_path: T,
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct PackagePath<const FILE: bool = true> {
+    full_path: PathBuf,
+    /// The virtual path relative to the package directory.
+    relative: VirtualPath,
 }
 
-impl PackagePath<PathBuf> {
-    /// Create a new package path from the package directory and a relative path
-    /// within the directory.
-    pub fn from_relative<T: AsRef<str>>(
-        package_dir: &FsRoot,
-        relative_path: T,
-    ) -> Result<Self, PathError> {
-        let relative_path = VirtualPath::new(relative_path.as_ref())?;
-
-        let full_path = package_dir.path().join(relative_path.get_without_slash());
-        let offset = package_dir.path().components().count();
-        Ok(Self { offset, full_path })
-    }
-}
-
-impl<T: AsRef<Path>> PackagePath<T> {
+impl<const FILE: bool> PackagePath<FILE> {
     /// Create a new package path from the package dir and a full path that has
     /// to start with the package directory.
-    #[track_caller]
-    pub fn from_full(package_dir: &FsRoot, full_path: T) -> Self {
-        let path = full_path.as_ref();
+    pub fn from_fs_path(package_dir: &FsRoot, full_path: PathBuf) -> Result<Self> {
+        let relative = VirtualPath::virtualize(package_dir.path(), &full_path).map_err(|err| {
+            Diagnostic::error(Code::FsPath)
+                .with_message(format!("Invalid path `{}` ({err})", full_path.display()))
+        })?;
 
-        path.strip_prefix(package_dir.path())
-            .expect("full path must start with the pacakge directory");
+        Ok(Self {
+            full_path,
+            relative,
+        })
+    }
 
-        let offset = package_dir.path().components().count();
-        Self { offset, full_path }
+    /// Create a new package path from the package directory and a virtual path
+    /// within the directory.
+    pub fn from_virtual<T: AsRef<str>>(
+        package_dir: &FsRoot,
+        virtual_path: T,
+    ) -> std::result::Result<Self, String> {
+        let relative = VirtualPath::new(virtual_path).map_err(|err| err.to_string())?;
+        if FILE && relative.is_root() {
+            return Err(FileError::IsDirectory.to_string());
+        }
+        let full_path = relative
+            .realize(package_dir.path())
+            .map_err(|err| err.to_string())?;
+        Ok(Self {
+            full_path,
+            relative,
+        })
     }
 
     /// The full path, not necessarily absolute, but it will resolve the file
@@ -49,23 +65,16 @@ impl<T: AsRef<Path>> PackagePath<T> {
 
     /// The path relative to the package directory.
     pub fn relative(&self) -> &Path {
-        let mut components = self.full_path.as_ref().components();
-        for _ in 0..self.offset {
-            components.next();
-        }
-        components.as_path()
+        self.relative.get_without_slash().as_ref()
     }
 
-    pub fn file_name(&self) -> &OsStr {
-        self.full()
-            .file_name()
-            .expect("package path must be file or directory within a package")
+    /// Create a virtual path from [`Self::relative()`].
+    pub fn virtual_path(&self) -> VirtualPath {
+        self.relative.clone()
     }
+}
 
-    pub fn extension(&self) -> Option<&OsStr> {
-        self.full().extension()
-    }
-
+impl PackageFile {
     /// The [`FileId`] of the package relative path.
     pub fn file_id(&self) -> FileId {
         FileId::new(RootedPath::new(
@@ -74,33 +83,22 @@ impl<T: AsRef<Path>> PackagePath<T> {
         ))
     }
 
-    /// Create a virtual path from [`Self::relative()`].
-    pub fn virtual_path(&self) -> VirtualPath {
-        VirtualPath::new(self.relative().to_str().unwrap()).unwrap()
+    pub fn file_name(&self) -> &str {
+        self.relative.file_name().unwrap()
     }
 
-    pub fn to_owned(&self) -> PackagePath<PathBuf> {
-        PackagePath {
-            offset: self.offset,
-            full_path: self.full_path.as_ref().to_owned(),
-        }
-    }
-
-    pub fn as_ref(&self) -> PackagePath<&Path> {
-        PackagePath {
-            offset: self.offset,
-            full_path: self.full_path.as_ref(),
-        }
+    pub fn extension(&self) -> Option<&str> {
+        self.relative.extension()
     }
 }
 
-impl<T: Ord> Ord for PackagePath<T> {
+impl Ord for PackagePath {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.full_path.cmp(&other.full_path)
+        self.full().cmp(other.full())
     }
 }
 
-impl<T: Ord> PartialOrd for PackagePath<T> {
+impl PartialOrd for PackagePath {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))
     }
@@ -111,10 +109,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn from_relative() {
+    fn from_virtual() {
         #[track_caller]
         fn test_relative(root: &str, relative: &str) {
-            let path = PackagePath::from_relative(&FsRoot::new(root.into()), relative).unwrap();
+            let path = PackageFile::from_virtual(&FsRoot::new(root.into()), relative).unwrap();
             assert_eq!(path.full(), "/root/path/to/package/src/thing.typ");
             assert_eq!(path.relative(), "src/thing.typ");
         }
@@ -126,22 +124,22 @@ mod tests {
     }
 
     #[test]
-    fn from_relative_errors() {
+    fn from_virtual_errors() {
         #[track_caller]
-        fn test_relative(relative: &str, expected: PathError) {
-            let error = PackagePath::from_relative(&FsRoot::new("/".into()), relative).unwrap_err();
+        fn test_relative(relative: &str, expected: &'static str) {
+            let error = PackageFile::from_virtual(&FsRoot::new("/".into()), relative).unwrap_err();
             assert_eq!(expected, error);
         }
 
-        test_relative("../thing.typ", PathError::Escapes);
-        test_relative("a/../../thing.typ", PathError::Escapes);
+        test_relative("../thing.typ", "path escapes project root");
+        test_relative("a/../../thing.typ", "path escapes project root");
     }
 
     #[test]
     fn from_full() {
         #[track_caller]
         fn test_full(root: &str, full: &str) {
-            let path = PackagePath::from_full(&FsRoot::new(root.into()), full);
+            let path = PackageFile::from_fs_path(&FsRoot::new(root.into()), full.into()).unwrap();
             assert_eq!(path.full(), "/root/path/to/package/src/thing.typ");
             assert_eq!(path.relative(), "src/thing.typ");
         }

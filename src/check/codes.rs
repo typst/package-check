@@ -255,6 +255,8 @@ codes! {
     [Overridable::Never]
     Io = "io"
 
+    FsPath = "fs/path"
+
     SpecResolve = "spec/resolve"
 
     ManifestIo = "manifest/io"
