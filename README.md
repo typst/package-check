@@ -75,5 +75,5 @@ mandatory when running action. `.env` is supported.
 
 Finally run this command:
 ```bash
-`typst-package-check action
+typst-package-check action
 ```
