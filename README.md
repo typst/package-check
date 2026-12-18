@@ -20,10 +20,10 @@ nix run github:typst/package-check -- check my-package
 Finally a Docker image is available:
 
 ```bash
-docker run -v .:/data ghcr.io/typst/package-check check my-package
+docker run -v .:/data ghcr.io/typst/package-check check
 ```
 
-When running with Docker, `/data` is the directory in which the tool will look for files to check.
+When running with Docker, The tool will be run inside the `/data` directory.
 
 ## Usage
 
@@ -31,11 +31,12 @@ When running with Docker, `/data` is the directory in which the tool will look f
 
 The basic usage to check a package is:
 ```sh
-typst-package-check check path/to/package`
+typst-package-check check path/to/package
 ```
+If no path is specified, the current directory is checked.
 
-The `--package-path` and `--package-cache-path` options analogous to the
-`typst` compiler exist to control how packages are resolved.
+The `--package-path` and `--package-cache-path` options, analogous to the
+`typst` compiler, exist to control how packages are resolved.
 
 To check a package inside a local clone of the `typst/packages` repository, you
 can set the `--package-path` to the `packages` directory inside the repository
@@ -54,14 +55,14 @@ not be usable to check packages in other repositories.
 The action requires additional setup:
 - A GitHub application with
   - A private key
-  - The following permissions
+  - The following permissions:
       - `checks:write`
       - `issues:write`
       - `pull_request:write`
 - An installation of the GitHub application with access to the repository
 
 The following environment variables are used for configuration. They are all
-mandatory when running action. `.env` is supported.
+mandatory when running the action. A `.env` file is supported.
 
 - `PACKAGES_DIR` or `GITHUB_WORKSPACE` (automatically set in the runner), path
   to a local clone of `typst/packages`

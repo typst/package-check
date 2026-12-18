@@ -8,7 +8,7 @@ cargo testit
 ## Snapshots
 
 The reference outputs are in `tests/ref/`. To add a package to test, create an
-empty file in this directory, named `NAMESPACE+NAME+VERSION.json`. If the
+empty file in this directory, named `NAMESPACE+NAME+VERSION.txt`. If the
 namespace is `@preview`, the tool will fetch the package from Universe. It can
 also be `local`, in which case the package source will be read from the
 `tests/local` directory.
