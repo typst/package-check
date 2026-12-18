@@ -23,16 +23,15 @@ struct Cli {
 
 #[derive(clap::Subcommand, Clone)]
 enum Commands {
-    /// Check a local package at the specified version. To be run in
-    /// typst/packages/packages or your own repository.
+    /// Check a package.
     Check(CheckCommand),
-    /// Output the version of Typst bundled with this application.
+    /// Output the bundled version of Typst.
     TypstVersion,
     /// Output the version of this application.
     Version,
     /// List all overridable lints.
     Lints,
-    /// Check the any modified package, and report the results as a GitHub check.
+    /// Run as a GitHub action (requires additional setup).
     ///
     /// This command assumes to be run in GitHub Action and to have access to some
     /// GitHub specific environment variables. It is only meant to be used to lint
@@ -41,18 +40,20 @@ enum Commands {
     Action,
 }
 
-/// Check a local package at the specified version. To be run in
-/// typst/packages/packages or your own repository.
 #[derive(clap::Args, Clone)]
 struct CheckCommand {
-    /// Packages to check. Either the name of a directory with a typst.toml
-    /// manifest (to run in your own repository), or a package specification
-    /// in the @preview/name:version format (to run in the packages
-    /// directory of typst/packages).
+    /// A list of packages to check.
+    ///
+    /// Each package can either be the path of a directory with a typst.toml
+    /// manifest, or a package specification (`@preview/name:version`) that will
+    /// be resolved in the `--package-path`.
     packages: Vec<String>,
 
     /// Custom path to the local packages, defaults to system-dependent
     /// location. Use `unset` to not search local packages at all.
+    ///
+    /// If the package to check is given as a package specification, it will be
+    /// resolved inside this directory.
     #[clap(long, env = "TYPST_PACKAGE_PATH")]
     package_path: Option<PathBuf>,
 

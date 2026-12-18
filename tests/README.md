@@ -1,13 +1,17 @@
 # Integration tests
 
-`run` is a bash script that can check the output of the tool against a
-reference.
+The integration test suite can be run with the following `cargo` alias:
+```bash
+cargo testit
+```
 
-The reference outputs are in `ref/`. To add a package to test, create an empty
-file in this directory, named `NAMESPACE+NAME+VERSION.json`. If the namespace
-is `preview`, the tool will fetch the package from Universe. It can also be
-`local`, in which case the package source will be taken from the directory of
-the same name.
+## Snapshots
 
-To update a reference output (or define it for the first time when adding a
-package), simply copy it from the actual output in the `out` directory.
+The reference outputs are in `tests/ref/`. To add a package to test, create an
+empty file in this directory, named `NAMESPACE+NAME+VERSION.json`. If the
+namespace is `@preview`, the tool will fetch the package from Universe. It can
+also be `local`, in which case the package source will be read from the
+`tests/local` directory.
+
+To update a reference output use the `--update` option. You can also pass
+`--update=choice` to review the diff of every package that has been changed.
