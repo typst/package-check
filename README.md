@@ -41,7 +41,7 @@ To check a package inside a local clone of the `typst/packages` repository, you
 can set the `--package-path` to the `packages` directory inside the repository
 and pass a package specification:
 ```sh
-typst-package-check check --package-path=typst/packages/packages @preview:name:version
+typst-package-check check --package-path=typst/packages/packages @preview/name:version
 ```
 
 ### Action command
