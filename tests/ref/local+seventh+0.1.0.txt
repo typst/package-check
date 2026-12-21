@@ -67,4 +67,5 @@ error[manifest/template/path/invalid]: `template.path` is absolute `/template`
    = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#templates
 
 7 errors, 1 warning, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 

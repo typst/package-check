@@ -40,4 +40,5 @@ error[manifest/package/homepage/redundant]: Use the homepage field only if there
   = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#package-metadata
 
 4 errors, 1 warning, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 

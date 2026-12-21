@@ -117,4 +117,5 @@ error[import/outdated/self]: This import seems to use an older version of the pa
    │  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 8 errors, 5 warnings, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 

@@ -47,4 +47,5 @@ failed to load file (This file exists but is ignored from your package.)
     │                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 2 errors, 4 warnings, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 

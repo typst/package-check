@@ -53,4 +53,5 @@ cannot add string and type
    = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
 4 errors, 1 warning, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 
