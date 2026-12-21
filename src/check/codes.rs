@@ -381,7 +381,7 @@ codes! {
     ReadmeImageMissingAlt = "readme/image/missing-alt"
 
     ImportRelative = "import/relative"
-    ImportOutdatedSelf = "import/outdated/self"
+    ImportMismatchedSelf = "import/mismatched/self"
 
     CompileError = "compile/error"
 

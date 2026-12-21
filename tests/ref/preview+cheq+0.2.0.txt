@@ -110,11 +110,13 @@ failed to download package (All packages are supposed to be present in the `pack
    = hint: If this example isn't supposed to be compiled, you can tag it as `no-run` or `ignore`
    = hint: See https://github.com/typst/packages/blob/c18e586/docs/documentation.md#examples
 
-error[import/outdated/self]: This import seems to use an older version of the package.
+error[import/mismatched/self]: Mismatched self import `@preview/cheq:0.1.0`.
    ┌─ README.md:53:1
    │
 53 │ #import "@preview/cheq:0.1.0": checklist
    │  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   │
+   = hint: Expected version `0.2.0`.
 
 8 errors, 5 warnings, and 0 notes
 hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints

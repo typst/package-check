@@ -6,11 +6,13 @@
   │
   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
 
-[overridable] note[import/outdated/dependency]: This import seems to use an older version of the package.
+[overridable] note[import/outdated/dependency]: Outdated package import `@local/second:0.1.0`.
   ┌─ lib.typ:2:1
   │
 2 │ #import "@local/second:0.1.0"
   │  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = hint: The latest version is `0.2.1`
 
 [overridable] warning[manifest/package/compiler/patch]: The `compiler` field is a minimum version. Unless you explicitly require the latest patch release, changing it to `0.13.0` will allow using this package with a slightly outdated compiler.
   ┌─ typst.toml:5:11
