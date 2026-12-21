@@ -19,31 +19,30 @@ pub fn check_ast(diags: &mut Diagnostics, world: &SystemWorld, node: &SyntaxNode
 
         let source_str = source_str.get();
         if let Ok(import_spec) = source_str.parse::<PackageSpec>() {
-            // Check that the package spec is up-to-date
-            if let Some(packages) = world.workspace().system().data()
-                && let Some(latest_version) = packages.latest_version(&import_spec.versionless())
-                && latest_version > import_spec.version
+            // Check the package spec.
+            if let Some(spec) = world.package_spec()
+                && import_spec.versionless() == spec.versionless()
             {
-                // Generate an error if an old version of the package is imported.
-                // For other packages this usually isn't an issue, so only notify
-                // package authors.
-                match world.package_spec() {
-                    Some(spec) if import_spec.versionless() == spec.versionless() => {
-                        Diagnostic::error(Code::ImportOutdatedSelf)
-                            .with_message(
-                                "This import seems to use an older version of the package.",
-                            )
-                            .with_label(Label::for_span(world, import.span()))
-                            .emit(diags);
-                    }
-                    _ => {
-                        Diagnostic::note(Code::ImportOutdatedDependency(eco_format!(
-                            "{import_spec}"
-                        )))
-                        .with_message("This import seems to use an older version of the package.")
+                // A mismatched version of *this* package is imported.
+                if import_spec.version != spec.version {
+                    Diagnostic::error(Code::ImportMismatchedSelf)
+                        .with_message(format!("Mismatched self import `{import_spec}`."))
+                        .with_hint(format!("Expected version `{}`.", spec.version))
                         .with_label(Label::for_span(world, import.span()))
                         .emit(diags);
-                    }
+                }
+            } else {
+                // Outdated dependencies aren't really an issue, so only emit note.
+                if let Some(packages) = world.workspace().system().data()
+                    && let Some(latest_version) =
+                        packages.latest_version(&import_spec.versionless())
+                    && latest_version > import_spec.version
+                {
+                    Diagnostic::note(Code::ImportOutdatedDependency(eco_format!("{import_spec}")))
+                        .with_message(format!("Outdated package import `{import_spec}`."))
+                        .with_hint(format!("The latest version is `{latest_version}`"))
+                        .with_label(Label::for_span(world, import.span()))
+                        .emit(diags);
                 }
             }
         } else {

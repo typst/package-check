@@ -1,0 +1,27 @@
+[overridable] warning[src/kebab-case]: `Tick` is not in kebab-case
+  ┌─ lib.typ:1:5
+  │
+1 │ #let Tick(t) = calc.rem(t + 1, 60)
+  │      ^^^^
+  │
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/typst.md#writing-high-quality-typst-files
+
+error[import/mismatched/self]: Mismatched self import `@local/second:0.2.1`.
+  ┌─ README.md:6:1
+  │
+6 │ #import "@local/second:0.2.1"
+  │  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  │
+  = hint: Expected version `0.1.0`.
+
+error[manifest/package/authors/missing]: Missing required field `package.authors`
+  ┌─ typst.toml:1:0
+  │
+1 │ [package]
+  │ ^^^^^^^^^
+  │
+  = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#package-metadata
+
+2 errors, 1 warning, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
+

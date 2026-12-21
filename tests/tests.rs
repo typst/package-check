@@ -77,7 +77,8 @@ fn main() -> anyhow::Result<ExitCode> {
         .map(|entry| {
             let entry = entry?;
             let path = entry.path();
-            let spec = spec_from_snapshot_name(path.file_name().unwrap())?;
+            let spec = spec_from_snapshot_name(path.file_name().unwrap())
+                .with_context(|| format!("invalid snapshot path `{}`", path.display()))?;
             let output = std::fs::read_to_string(&path)?;
             Ok(Snapshot { spec, output })
         })
@@ -217,7 +218,7 @@ fn spec_to_snapshot_name(
 
 fn spec_from_snapshot_name(file_name: &OsStr) -> anyhow::Result<PackageSpec> {
     let Some(file_name) = file_name.to_str() else {
-        bail!("invalid snapshot file name")
+        bail!("invalid UTF-8")
     };
     let Some(stem) = file_name.strip_suffix(".txt") else {
         bail!("snapshot file has no `.txt` extension");
