@@ -76,4 +76,5 @@ Make sure to commit all linked files and possibly add them to the `exclude` list
   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
 
 4 errors, 4 warnings, and 0 notes
+hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 

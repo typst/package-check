@@ -420,6 +420,7 @@ async fn update_pr(
     let mut has_new_packages = false;
     let mut has_updated_packages = false;
     let mut has_staff_override = false;
+    let mut has_non_kebab_case_override = false;
     let mut waiting_on_review = false;
     let mut waiting_on_author = None;
     match kind {
@@ -431,7 +432,10 @@ async fn update_pr(
             has_new_packages = other_versions.has_new_package();
             has_updated_packages = other_versions.has_updated_package();
 
-            has_staff_override = checks.iter().any(|c| c.has_staff_override());
+            for output in checks.iter().filter_map(|c| c.output.as_ref()) {
+                has_staff_override |= output.has_staff_override();
+                has_non_kebab_case_override |= output.has_non_kebab_case_override();
+            }
 
             let no_misplaced = touched.misplaced_package_files.is_empty();
             let all_passed = checks.iter().all(|c| c.passed());
@@ -457,6 +461,7 @@ async fn update_pr(
         set_label("new", has_new_packages);
         set_label("update", has_updated_packages);
         set_label("staff-override", has_staff_override);
+        set_label("override", has_non_kebab_case_override);
         set_label("waiting-on-review", waiting_on_review);
         if let Some(waiting) = waiting_on_author {
             set_label("waiting-on-author", waiting);
@@ -741,10 +746,6 @@ struct CheckedPackage {
 impl CheckedPackage {
     fn passed(&self) -> bool {
         self.output.as_ref().is_some_and(|o| o.passed())
-    }
-
-    fn has_staff_override(&self) -> bool {
-        self.output.as_ref().is_some_and(|o| o.has_staff_override)
     }
 }
 

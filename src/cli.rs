@@ -110,7 +110,7 @@ pub fn write_output(
     write_allowed_count(&mut w, output, show, Severity::Note)?;
     w.write_all(b"\n")?;
 
-    if output.has_overridable {
+    if output.has_overridable() {
         w.set_color(
             ColorSpec::new()
                 .set_bold(true)

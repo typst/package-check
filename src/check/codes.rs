@@ -12,16 +12,33 @@ use crate::check::{Checks, Diagnostics};
 pub struct Output {
     pub denied: Diagnostics,
     pub allowed: Diagnostics,
-    /// There are diagnostics that are overridable, which *weren't* allowed.
-    pub has_overridable: bool,
-    /// There are staff-overridable diagnostics, which *were* allowed.
-    pub has_staff_override: bool,
 }
 
 impl Output {
     /// Whether there are no denied no warnings and errors.
     pub fn passed(&self) -> bool {
         self.denied.errors().is_empty() && self.denied.warnings().is_empty()
+    }
+
+    /// Whether a diagnostic that is currently denied can be allowed.
+    pub fn has_overridable(&self) -> bool {
+        self.denied
+            .all()
+            .any(|d| !d.code.ty().overridable().never())
+    }
+
+    /// Whether a diagnostic that requires a staff-override has been allowed.
+    pub fn has_staff_override(&self) -> bool {
+        self.allowed
+            .all()
+            .any(|d| d.code.ty().overridable().by_staff())
+    }
+
+    /// Whether a diagnostic that isn't [`CodeType::SrcKebabCase`] has been allowed.
+    pub fn has_non_kebab_case_override(&self) -> bool {
+        self.allowed
+            .all()
+            .any(|d| d.code.ty() != CodeType::SrcKebabCase)
     }
 }
 
@@ -31,8 +48,6 @@ pub fn process_diagnostics(checks: &Checks, mut diags: Diagnostics) -> Output {
     let package_check = checks.manifest.package_check.as_ref();
 
     let mut allowed = Diagnostics::default();
-    let mut has_overridable = false;
-    let mut has_allowed_staff_overridable = false;
     if let Some(lints) = package_check.and_then(|p| p.lints.as_ref()) {
         // Stores which selectors have been matched.
         let mut matched = HashSet::new();
@@ -48,12 +63,6 @@ pub fn process_diagnostics(checks: &Checks, mut diags: Diagnostics) -> Output {
             }
             if let Some(idx) = allowed {
                 matched.insert((diag.code.ty(), idx));
-
-                if diag.code.ty().overridable().by_staff() {
-                    has_allowed_staff_overridable = true;
-                }
-            } else {
-                has_overridable = true;
             }
             allowed.is_some()
         });
@@ -64,8 +73,6 @@ pub fn process_diagnostics(checks: &Checks, mut diags: Diagnostics) -> Output {
     Output {
         denied: diags,
         allowed,
-        has_overridable,
-        has_staff_override: has_allowed_staff_overridable,
     }
 }
 
