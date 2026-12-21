@@ -822,6 +822,7 @@ impl Summary {
     const MAX_LEN: usize = u16::MAX as usize;
 
     const NOT_ALL: &str = "\n--- Not all diagnostics are shown ---\n";
+    const KEBAB_CASE_HIDDEN: &str = "\n--- Kebab-case diagnostics are hidden ---\n";
     const TRUNCATED: &str = "\n--- Summary has been truncated ---\n";
 
     const REQUIRED: usize = Self::NOT_ALL.len() + Self::TRUNCATED.len();
@@ -1015,17 +1016,17 @@ fn summary(
 
             // Print allowed diagnostics, while they won't exceed the check-run summary size limit.
             section.push("\n## List\n")?;
-            let mut hidden = false;
+            let mut kebab_case_hidden = false;
             for diag in output.allowed.all() {
                 // Kebab case diagnostics aren't that interesting.
                 if diag.code.ty() == CodeType::SrcKebabCase {
-                    hidden = true;
+                    kebab_case_hidden = true;
                     continue;
                 }
                 section.push(&format_diagnostic(world, diag, true))?;
             }
-            if hidden {
-                section.push(Summary::NOT_ALL)?;
+            if kebab_case_hidden {
+                section.push(Summary::KEBAB_CASE_HIDDEN)?;
             }
         }
 
