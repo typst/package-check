@@ -570,7 +570,7 @@ async fn post_review_comment(
             "Minimizing old review comment, id: {:?}, node id: {:?}",
             comment.id, comment.node_id
         );
-        api_client.minimize_comment(&comment).await.error(
+        api_client.minimize_comment(comment).await.error(
             Code::GithubApiPullCommentsMinimize,
             "Failed to minimize previous PR review comment",
         )?;
