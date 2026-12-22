@@ -14,6 +14,113 @@ error[import/mismatched/self]: Mismatched self import `@local/second:0.2.1`.
   │
   = hint: Expected version `0.1.0`.
 
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-640w.jpg`.
+   ┌─ README.md:17:0
+   │  
+17 │ ╭ <img
+18 │ │   srcset="elva-fairy-320w.jpg, elva-fairy-240w.jpg .5x, elva-fairy-480w.jpg 1.5x, elva-fairy-640w.jpg 2x"
+19 │ │   src="elva-fairy-640w.jpg"
+20 │ │   alt="image with pixel density specifier" />
+   │ ╰─────────────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-640w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-480w.jpg`.
+   ┌─ README.md:17:0
+   │  
+17 │ ╭ <img
+18 │ │   srcset="elva-fairy-320w.jpg, elva-fairy-240w.jpg .5x, elva-fairy-480w.jpg 1.5x, elva-fairy-640w.jpg 2x"
+19 │ │   src="elva-fairy-640w.jpg"
+20 │ │   alt="image with pixel density specifier" />
+   │ ╰─────────────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-480w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-240w.jpg`.
+   ┌─ README.md:17:0
+   │  
+17 │ ╭ <img
+18 │ │   srcset="elva-fairy-320w.jpg, elva-fairy-240w.jpg .5x, elva-fairy-480w.jpg 1.5x, elva-fairy-640w.jpg 2x"
+19 │ │   src="elva-fairy-640w.jpg"
+20 │ │   alt="image with pixel density specifier" />
+   │ ╰─────────────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-240w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-320w.jpg`.
+   ┌─ README.md:17:0
+   │  
+17 │ ╭ <img
+18 │ │   srcset="elva-fairy-320w.jpg, elva-fairy-240w.jpg .5x, elva-fairy-480w.jpg 1.5x, elva-fairy-640w.jpg 2x"
+19 │ │   src="elva-fairy-640w.jpg"
+20 │ │   alt="image with pixel density specifier" />
+   │ ╰─────────────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-320w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-640w.jpg`.
+   ┌─ README.md:17:0
+   │  
+17 │ ╭ <img
+18 │ │   srcset="elva-fairy-320w.jpg, elva-fairy-240w.jpg .5x, elva-fairy-480w.jpg 1.5x, elva-fairy-640w.jpg 2x"
+19 │ │   src="elva-fairy-640w.jpg"
+20 │ │   alt="image with pixel density specifier" />
+   │ ╰─────────────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-640w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-800w.jpg`.
+   ┌─ README.md:11:0
+   │  
+11 │ ╭ <img
+12 │ │   srcset="elva-fairy-480w.jpg 480w, elva-fairy-800w.jpg 800w"
+13 │ │   sizes="(width <= 600px) 480px, 800px"
+14 │ │   src="elva-fairy-800w.jpg"
+15 │ │   alt="image with width specifier" />
+   │ ╰─────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-800w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-480w.jpg`.
+   ┌─ README.md:11:0
+   │  
+11 │ ╭ <img
+12 │ │   srcset="elva-fairy-480w.jpg 480w, elva-fairy-800w.jpg 800w"
+13 │ │   sizes="(width <= 600px) 480px, 800px"
+14 │ │   src="elva-fairy-800w.jpg"
+15 │ │   alt="image with width specifier" />
+   │ ╰─────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-480w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
+error[readme/link/file-not-found]: Linked file not found: `/elva-fairy-800w.jpg`.
+   ┌─ README.md:11:0
+   │  
+11 │ ╭ <img
+12 │ │   srcset="elva-fairy-480w.jpg 480w, elva-fairy-800w.jpg 800w"
+13 │ │   sizes="(width <= 600px) 480px, 800px"
+14 │ │   src="elva-fairy-800w.jpg"
+15 │ │   alt="image with width specifier" />
+   │ ╰─────────────────────────────────────^
+   │  
+   = hint: Make sure to commit all linked files and possibly add them to the `exclude` list.
+   = hint: The link `elva-fairy-800w.jpg` was assumed to be a local file because it couldn't be parsed as an URL (relative URL without a base)
+   = hint: See https://github.com/typst/packages/blob/c18e586/docs/tips.md#what-to-commit-what-to-exclude
+
 error[manifest/package/authors/missing]: Missing required field `package.authors`
   ┌─ typst.toml:1:0
   │
@@ -22,6 +129,6 @@ error[manifest/package/authors/missing]: Missing required field `package.authors
   │
   = hint: See https://github.com/typst/packages/blob/c18e586/docs/manifest.md#package-metadata
 
-2 errors, 1 warning, and 0 notes
+10 errors, 1 warning, and 0 notes
 hint: Some diagnostics are overridable. See: https://github.com/typst/packages/blob/c18e586/docs/manifest.md#lints
 
